@@ -1,0 +1,930 @@
+import { useState } from "react";
+import Icon from "./components/Icons";
+
+type Role = "student" | "admin" | "security" | "visitor";
+interface User { name: string; role: Role; id: string; email: string; }
+
+const QRCode = ({ size = 120 }: { size?: number }) => {
+  const cells = [[1,1,1,1,1,1,1,0,1,0,1,0,0,0,1,1,1,1,1,1,1],[1,0,0,0,0,0,1,0,0,1,0,1,1,0,1,0,0,0,0,0,1],[1,0,1,1,1,0,1,0,1,0,1,0,0,0,1,0,1,1,1,0,1],[1,0,1,1,1,0,1,0,0,1,1,0,1,0,1,0,1,1,1,0,1],[1,0,1,1,1,0,1,0,1,0,0,1,0,0,1,0,1,1,1,0,1],[1,0,0,0,0,0,1,0,0,0,1,0,1,0,1,0,0,0,0,0,1],[1,1,1,1,1,1,1,0,1,0,1,0,1,0,1,1,1,1,1,1,1],[0,0,0,0,0,0,0,0,1,1,0,1,0,1,0,0,0,0,0,0,0],[1,0,1,1,0,1,1,1,0,1,1,0,1,0,1,1,0,1,1,0,1],[0,1,0,0,1,0,0,0,1,0,1,1,0,1,0,0,1,0,1,1,0],[1,1,0,1,1,0,1,1,0,1,0,1,1,0,1,0,0,1,0,1,1],[0,1,1,0,0,1,0,0,1,0,1,0,0,1,0,1,1,0,1,0,0],[1,0,0,1,0,0,1,0,1,1,0,1,1,0,1,0,1,0,0,1,1],[0,0,0,0,0,0,0,0,1,0,1,1,0,1,0,1,0,0,1,0,0],[1,1,1,1,1,1,1,0,0,1,0,0,1,0,1,0,1,1,0,1,0],[1,0,0,0,0,0,1,0,1,0,1,1,0,0,0,1,0,1,0,1,1],[1,0,1,1,1,0,1,0,0,1,1,0,1,1,1,0,1,0,1,0,0],[1,0,1,1,1,0,1,0,1,0,0,1,0,0,0,1,0,0,1,1,1],[1,0,1,1,1,0,1,1,0,1,1,0,1,1,1,0,1,1,0,0,1],[1,0,0,0,0,0,1,0,0,0,1,1,0,1,0,0,1,0,1,0,0],[1,1,1,1,1,1,1,1,1,0,0,1,1,0,1,0,0,1,0,1,1]];
+  const cs = size / 21;
+  return (
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+      <rect width={size} height={size} fill="white" rx="4"/>
+      {cells.map((row, r) => row.map((cell, c) => cell ? <rect key={`${r}-${c}`} x={c*cs} y={r*cs} width={cs} height={cs} fill="#0F1C2E"/> : null))}
+    </svg>
+  );
+};
+
+const CampusMap = ({ highlight }: { highlight?: string }) => (
+  <svg viewBox="0 0 600 400" style={{width:"100%",height:"100%"}}>
+    <rect width="600" height="400" fill="#E8EDF5"/>
+    <rect x="20" y="20" width="560" height="360" rx="8" fill="#D4DCEA" stroke="#B8C5D9" strokeWidth="1"/>
+    <rect x="0" y="180" width="600" height="40" fill="#C8D0E0"/>
+    <rect x="280" y="0" width="40" height="400" fill="#C8D0E0"/>
+    {[0,60,120,180,240,300,360,420,480,540].map(x => <rect key={x} x={x+8} y="197" width="30" height="6" fill="white" opacity="0.7"/>)}
+    {(["A","B","C","D"] as const).map((z, i) => {
+      const positions = [{x:40,y:40},{x:360,y:40},{x:40,y:250},{x:360,y:250}];
+      const subtitles = ["Staff Parking · 48 bays","Student Parking · 96 bays","Visitor Parking · 32 bays","Mixed Use · 64 bays"];
+      const p = positions[i]; const active = highlight === z;
+      return (
+        <g key={z}>
+          <rect x={p.x} y={p.y} width="200" height="120" rx="6" fill={active?"#1B3A6B":"#B8C5D9"} stroke={active?"#C9A227":"#94A3C0"} strokeWidth={active?2:1}/>
+          <text x={p.x+100} y={p.y+52} textAnchor="middle" fill={active?"white":"#374151"} fontSize="14" fontWeight="700" fontFamily="Outfit">ZONE {z}</text>
+          <text x={p.x+100} y={p.y+70} textAnchor="middle" fill={active?"#F0D57A":"#6B7A99"} fontSize="10" fontFamily="Inter">{subtitles[i]}</text>
+        </g>
+      );
+    })}
+    <rect x="230" y="155" width="140" height="90" rx="4" fill="#94A3C0" stroke="#6B7A99" strokeWidth="1"/>
+    <text x="300" y="198" textAnchor="middle" fill="white" fontSize="11" fontWeight="600" fontFamily="Outfit">MAIN BUILDING</text>
+    {highlight && <g transform="translate(290,175)"><circle r="10" fill="#DC2626" opacity="0.3"/><circle r="5" fill="#DC2626"/><text x="0" y="-14" textAnchor="middle" fill="#DC2626" fontSize="10" fontWeight="700">YOU</text></g>}
+  </svg>
+);
+
+const Badge = ({ status }: { status: string }) => {
+  const map: Record<string,string> = {active:"badge-active",pending:"badge-pending",approved:"badge-approved",rejected:"badge-rejected",expired:"badge-expired",cancelled:"badge-cancelled",valid:"badge-valid",invalid:"badge-invalid",available:"badge-available",limited:"badge-limited",full:"badge-full",reserved:"badge-reserved",paid:"badge-paid",unpaid:"badge-unpaid","under review":"badge-pending","appeal submitted":"badge-approved",confirmed:"badge-active",delivered:"badge-active"};
+  return <span className={`badge ${map[status.toLowerCase()] || "badge-pending"}`}>{status}</span>;
+};
+
+const Modal = ({ title, children, onClose, onConfirm, confirmLabel="Confirm", confirmClass="btn btn-primary btn-sm" }: any) => (
+  <div className="modal-overlay" onClick={onClose}>
+    <div className="card" style={{width:480,maxWidth:"95vw",maxHeight:"90vh",overflow:"auto"}} onClick={e=>e.stopPropagation()}>
+      <div style={{padding:"18px 22px",borderBottom:"1px solid var(--border)",display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+        <h3 style={{fontFamily:"Outfit",fontSize:17,fontWeight:700}}>{title}</h3>
+        <button className="btn btn-ghost btn-sm" onClick={onClose} style={{padding:6}}><Icon.X size={16}/></button>
+      </div>
+      <div style={{padding:"18px 22px"}}>{children}</div>
+      {onConfirm && (
+        <div style={{padding:"12px 22px 18px",display:"flex",gap:10,justifyContent:"flex-end",borderTop:"1px solid var(--border)"}}>
+          <button className="btn btn-ghost btn-sm" onClick={onClose}>Cancel</button>
+          <button className={confirmClass} onClick={onConfirm}>{confirmLabel}</button>
+        </div>
+      )}
+    </div>
+  </div>
+);
+
+const AlertBox = ({ type, children }: { type:"success"|"error"|"warning"|"info"; children: React.ReactNode }) => {
+  const s = {
+    success:{bg:"var(--success-bg)",border:"#BBF7D0",color:"#166534",icon:<Icon.Check size={15}/>},
+    error:{bg:"var(--danger-bg)",border:"#FECACA",color:"#991B1B",icon:<Icon.X size={15}/>},
+    warning:{bg:"var(--warning-bg)",border:"#FDE68A",color:"#854D0E",icon:<Icon.Alert size={15}/>},
+    info:{bg:"var(--info-bg)",border:"#BFDBFE",color:"#1E40AF",icon:<Icon.Info size={15}/>}
+  }[type];
+  return (
+    <div style={{background:s.bg,border:`1px solid ${s.border}`,borderRadius:6,padding:"11px 14px",display:"flex",gap:9,alignItems:"flex-start"}}>
+      <span style={{color:s.color,flexShrink:0,marginTop:1}}>{s.icon}</span>
+      <span style={{color:s.color,fontSize:13,lineHeight:1.5}}>{children}</span>
+    </div>
+  );
+};
+
+const Steps = ({ steps, current }: { steps: string[]; current: number }) => (
+  <div style={{display:"flex",alignItems:"center",marginBottom:28,flexWrap:"wrap",gap:"4px 0"}}>
+    {steps.map((label,i) => (
+      <div key={i} style={{display:"flex",alignItems:"center"}}>
+        <div style={{display:"flex",alignItems:"center",gap:7}}>
+          <div style={{width:26,height:26,borderRadius:"50%",display:"flex",alignItems:"center",justifyContent:"center",fontSize:11,fontWeight:700,fontFamily:"Outfit",background:i<current?"#16A34A":i===current?"var(--primary)":"#E5E7EB",color:i<current||i===current?"white":"#9CA3AF"}}>{i<current?<Icon.Check size={12}/>:i+1}</div>
+          <span style={{fontSize:12,fontWeight:600,color:i===current?"var(--primary)":i<current?"#16A34A":"var(--muted-foreground)"}}>{label}</span>
+        </div>
+        {i<steps.length-1 && <div style={{width:40,height:2,background:i<current?"#16A34A":"#E5E7EB",margin:"0 6px"}}/>}
+      </div>
+    ))}
+  </div>
+);
+
+const PageTitle = ({ title, subtitle, action }: { title:string; subtitle?:string; action?: React.ReactNode }) => (
+  <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:22}}>
+    <div>
+      <h1 style={{fontFamily:"Outfit",fontSize:23,fontWeight:700,color:"var(--foreground)",lineHeight:1.2}}>{title}</h1>
+      {subtitle && <p style={{fontSize:13,color:"var(--muted-foreground)",marginTop:3}}>{subtitle}</p>}
+    </div>
+    {action}
+  </div>
+);
+
+const NAV: Record<Role, {icon:any;label:string;screen:string}[]> = {
+  student: [{icon:Icon.Dashboard,label:"Dashboard",screen:"student-dashboard"},{icon:Icon.Permit,label:"My Permits",screen:"student-permit"},{icon:Icon.Plus,label:"Apply for Permit",screen:"student-apply"},{icon:Icon.Map,label:"Parking Map",screen:"student-map"},{icon:Icon.Navigation,label:"Navigate",screen:"student-navigate"},{icon:Icon.Bell,label:"Notifications",screen:"student-notifications"},{icon:Icon.FileText,label:"My Appeals",screen:"student-appeals"}],
+  admin: [{icon:Icon.Dashboard,label:"Dashboard",screen:"admin-dashboard"},{icon:Icon.FileText,label:"Applications",screen:"admin-applications"},{icon:Icon.Permit,label:"Permits",screen:"admin-permits"},{icon:Icon.ParkingSquare,label:"Parking Zones",screen:"admin-zones"},{icon:Icon.Layers,label:"Parking Bays",screen:"admin-bays"},{icon:Icon.Users,label:"Visitor Reservations",screen:"admin-reservations"},{icon:Icon.Alert,label:"Violations & Fines",screen:"admin-violations"},{icon:Icon.Bell,label:"Notifications",screen:"admin-notifications"},{icon:Icon.BarChart,label:"Parking Monitor",screen:"admin-monitor"},{icon:Icon.Settings,label:"System Config",screen:"admin-config"}],
+  security: [{icon:Icon.Dashboard,label:"Dashboard",screen:"security-dashboard"},{icon:Icon.QrCode,label:"Verify Permit",screen:"security-verify"},{icon:Icon.Scan,label:"Scan QR Code",screen:"security-scan"},{icon:Icon.Search,label:"Search Vehicle",screen:"security-search"},{icon:Icon.Alert,label:"Record Violation",screen:"security-violation"},{icon:Icon.Camera,label:"Capture Evidence",screen:"security-evidence"},{icon:Icon.FileText,label:"Issue Fine",screen:"security-fine"}],
+  visitor: [{icon:Icon.Dashboard,label:"Dashboard",screen:"visitor-dashboard"},{icon:Icon.User,label:"My Registration",screen:"visitor-register"},{icon:Icon.CalendarDays,label:"Reserve Parking",screen:"visitor-reserve"},{icon:Icon.Permit,label:"My Permit",screen:"visitor-permit"},{icon:Icon.Navigation,label:"Navigate",screen:"visitor-navigate"},{icon:Icon.Bell,label:"Notifications",screen:"visitor-notifications"}],
+};
+
+const BG: Record<Role,string> = {student:"#1B3A6B",admin:"#1B3A6B",security:"#1A3A2E",visitor:"#2E1A3A"};
+const ROLE_LABEL: Record<Role,string> = {student:"Student / Staff",admin:"Administrator",security:"Campus Security",visitor:"Visitor"};
+
+function Shell({ user, screen, setScreen, onLogout, children }: {user:User;screen:string;setScreen:(s:string)=>void;onLogout:()=>void;children:React.ReactNode}) {
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const nav = NAV[user.role]; const bg = BG[user.role];
+  return (
+    <div style={{display:"flex",height:"100vh",overflow:"hidden",background:"var(--background)"}}>
+      <div style={{width:228,flexShrink:0,background:bg,display:"flex",flexDirection:"column",height:"100vh"}}>
+        <div style={{padding:"20px 16px 16px",borderBottom:"1px solid rgba(255,255,255,0.1)"}}>
+          <div style={{display:"flex",alignItems:"center",gap:10}}>
+            <div style={{width:32,height:32,borderRadius:8,background:"#C9A227",display:"flex",alignItems:"center",justifyContent:"center"}}><Icon.ParkingSquare size={17} className="text-white"/></div>
+            <div><div style={{fontFamily:"Outfit",fontWeight:800,fontSize:14,color:"white",letterSpacing:"-0.02em",lineHeight:1.1}}>1234</div><div style={{fontSize:10,color:"rgba(255,255,255,0.45)"}}>UFS Parking System</div></div>
+          </div>
+        </div>
+        <div style={{padding:"10px 16px 6px"}}><div style={{fontSize:10,fontWeight:700,letterSpacing:"0.1em",color:"rgba(255,255,255,0.3)",textTransform:"uppercase",fontFamily:"Outfit"}}>{ROLE_LABEL[user.role]}</div></div>
+        <nav style={{flex:1,overflowY:"auto",padding:"2px 8px 8px"}}>
+          {nav.map(item => (
+            <div key={item.screen} className={`sidebar-nav-item${screen===item.screen?" active":""}`} onClick={()=>setScreen(item.screen)}>
+              <item.icon size={15}/><span>{item.label}</span>
+            </div>
+          ))}
+        </nav>
+        <div style={{padding:"12px",borderTop:"1px solid rgba(255,255,255,0.1)",display:"flex",alignItems:"center",gap:9}}>
+          <div style={{width:30,height:30,borderRadius:"50%",background:"#C9A227",display:"flex",alignItems:"center",justifyContent:"center",fontFamily:"Outfit",fontWeight:700,fontSize:11,color:"#0F1C2E",flexShrink:0}}>{user.name.split(" ").map(n=>n[0]).join("").slice(0,2)}</div>
+          <div style={{flex:1,minWidth:0}}><div style={{fontSize:12,fontWeight:600,color:"white",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{user.name}</div><div style={{fontSize:10,color:"rgba(255,255,255,0.4)",fontFamily:"JetBrains Mono"}}>{user.id}</div></div>
+          <button onClick={onLogout} style={{background:"none",border:"none",cursor:"pointer",color:"rgba(255,255,255,0.35)",padding:3}}><Icon.LogOut size={14}/></button>
+        </div>
+      </div>
+      <div style={{flex:1,display:"flex",flexDirection:"column",overflow:"hidden"}}>
+        <header style={{height:52,background:"white",borderBottom:"1px solid var(--border)",display:"flex",alignItems:"center",padding:"0 20px",gap:14,flexShrink:0}}>
+          <div style={{flex:1,fontSize:12,color:"var(--muted-foreground)"}}>UFS &rsaquo; <span style={{color:"var(--foreground)",fontWeight:500}}>{nav.find(n=>n.screen===screen)?.label||"Dashboard"}</span></div>
+          <div style={{position:"relative"}}><Icon.Search size={13} style={{position:"absolute",left:9,top:"50%",transform:"translateY(-50%)",color:"var(--muted-foreground)"} as any}/><input className="form-input" placeholder="Search…" style={{paddingLeft:28,width:180,height:32,fontSize:12}}/></div>
+          <div style={{position:"relative"}}>
+            <button className="btn btn-ghost btn-sm" onClick={()=>setNotifOpen(!notifOpen)} style={{position:"relative",padding:"5px 7px"}}><Icon.Bell size={17}/><span style={{position:"absolute",top:3,right:3,width:7,height:7,background:"#DC2626",borderRadius:"50%",border:"2px solid white"}}/></button>
+            {notifOpen && (
+              <div style={{position:"absolute",right:0,top:"calc(100% + 5px)",width:310,background:"white",border:"1px solid var(--border)",borderRadius:8,boxShadow:"0 8px 24px rgba(0,0,0,0.1)",zIndex:40}}>
+                <div style={{padding:"12px 14px",borderBottom:"1px solid var(--border)",display:"flex",justifyContent:"space-between"}}><span style={{fontFamily:"Outfit",fontWeight:700,fontSize:13}}>Notifications</span><span style={{fontSize:11,color:"#1B3A6B",cursor:"pointer"}}>Mark all read</span></div>
+                {[{t:"Application Received",d:"APP-2024-0088 submitted.",time:"2 min ago",u:true},{t:"Zone B: Limited",d:"Zone B is 85% capacity.",time:"1 hr ago",u:true},{t:"Permit Expiry",d:"Your permit expires in 14 days.",time:"Yesterday",u:false}].map((n,i)=>(
+                  <div key={i} style={{padding:"10px 14px",borderBottom:"1px solid var(--border)",background:n.u?"#F8FAFF":"white",cursor:"pointer"}} onClick={()=>setNotifOpen(false)}>
+                    <div style={{display:"flex",gap:7}}>{n.u&&<div className="notification-dot" style={{marginTop:4,flexShrink:0}}/>}<div style={{marginLeft:n.u?0:15}}><div style={{fontSize:12,fontWeight:600}}>{n.t}</div><div style={{fontSize:11,color:"var(--muted-foreground)"}}>{n.d}</div><div style={{fontSize:10,color:"#94A3C0",fontFamily:"JetBrains Mono"}}>{n.time}</div></div></div>
+                  </div>
+                ))}
+                <div style={{padding:"8px 14px",textAlign:"center"}}><span style={{fontSize:11,color:"#1B3A6B",cursor:"pointer"}} onClick={()=>{setNotifOpen(false);setScreen(`${user.role}-notifications`);}}>View all →</span></div>
+              </div>
+            )}
+          </div>
+          <div style={{position:"relative"}}>
+            <button className="btn btn-ghost btn-sm" onClick={()=>setProfileOpen(!profileOpen)} style={{padding:"3px 8px",display:"flex",alignItems:"center",gap:7}}>
+              <div style={{width:26,height:26,borderRadius:"50%",background:bg,display:"flex",alignItems:"center",justifyContent:"center",fontSize:10,fontWeight:700,color:"white",fontFamily:"Outfit"}}>{user.name.split(" ").map(n=>n[0]).join("").slice(0,2)}</div>
+              <span style={{fontSize:12,fontWeight:500}}>{user.name.split(" ")[0]}</span><Icon.ChevronDown size={13}/>
+            </button>
+            {profileOpen && (
+              <div style={{position:"absolute",right:0,top:"calc(100% + 5px)",width:190,background:"white",border:"1px solid var(--border)",borderRadius:8,boxShadow:"0 8px 24px rgba(0,0,0,0.1)",zIndex:40,overflow:"hidden"}}>
+                <div style={{padding:"12px 14px",borderBottom:"1px solid var(--border)"}}><div style={{fontSize:13,fontWeight:600}}>{user.name}</div><div style={{fontSize:11,color:"var(--muted-foreground)"}}>{user.email}</div></div>
+                <div style={{padding:"5px"}}><button className="btn btn-ghost btn-sm" style={{width:"100%",justifyContent:"flex-start"}} onClick={onLogout}><Icon.LogOut size={14}/> Sign out</button></div>
+              </div>
+            )}
+          </div>
+        </header>
+        <main style={{flex:1,overflowY:"auto",padding:"20px 22px"}} onClick={()=>{setNotifOpen(false);setProfileOpen(false);}}>
+          {children}
+        </main>
+      </div>
+    </div>
+  );
+}
+
+function LoginScreen({ onLogin }: { onLogin: (u:User)=>void }) {
+  const [email,setEmail]=useState(""); const [pw,setPw]=useState(""); const [showPw,setShowPw]=useState(false);
+  const [err,setErr]=useState(""); const [loading,setLoading]=useState(false);
+  const [forgot,setForgot]=useState(false); const [fpEmail,setFpEmail]=useState(""); const [fpSent,setFpSent]=useState(false);
+  const [remember,setRemember]=useState(false);
+  const ACCOUNTS: Record<string, User & {pw:string}> = {
+    "student@ufs.ac.za":{name:"Thabo Mokoena",role:"student",id:"STU-2024-0441",email:"student@ufs.ac.za",pw:"password"},
+    "admin@ufs.ac.za":{name:"Dr. Sarah Botha",role:"admin",id:"ADM-2024-001",email:"admin@ufs.ac.za",pw:"password"},
+    "security@ufs.ac.za":{name:"Constable Dlamini",role:"security",id:"SEC-2024-022",email:"security@ufs.ac.za",pw:"password"},
+    "visitor@ufs.ac.za":{name:"Kefilwe Sithole",role:"visitor",id:"VIS-2024-189",email:"visitor@ufs.ac.za",pw:"password"},
+  };
+  const handleLogin = () => {
+    setLoading(true); setErr("");
+    setTimeout(() => {
+      setLoading(false);
+      const acc = ACCOUNTS[email.toLowerCase()];
+      if (acc && acc.pw === pw) { const {pw:_, ...u} = acc; onLogin(u); }
+      else setErr("Incorrect email or password. Try one of the demo accounts below.");
+    }, 700);
+  };
+  if (forgot) return (
+    <div style={{minHeight:"100vh",background:"#F5F6F8",display:"flex",alignItems:"center",justifyContent:"center",padding:24}}>
+      <div className="card" style={{width:400,padding:"36px 32px"}}>
+        <button className="btn btn-ghost btn-sm" onClick={()=>setForgot(false)} style={{marginBottom:14}}><Icon.ArrowLeft size={14}/> Back</button>
+        {fpSent ? (
+          <div style={{textAlign:"center"}}>
+            <div style={{width:52,height:52,borderRadius:"50%",background:"#DCFCE7",display:"flex",alignItems:"center",justifyContent:"center",margin:"0 auto 14px"}}><Icon.Check size={22} style={{color:"#16A34A"}}/></div>
+            <h2 style={{fontFamily:"Outfit",fontWeight:700,fontSize:19,marginBottom:6}}>Reset Link Sent</h2>
+            <p style={{fontSize:13,color:"var(--muted-foreground)",lineHeight:1.6}}>We sent a link to <strong>{fpEmail}</strong>.</p>
+            <button className="btn btn-primary btn-sm" style={{marginTop:18,width:"100%",justifyContent:"center"}} onClick={()=>setForgot(false)}>Return to Login</button>
+          </div>
+        ) : (
+          <>
+            <h2 style={{fontFamily:"Outfit",fontWeight:700,fontSize:20,marginBottom:6}}>Reset Password</h2>
+            <p style={{fontSize:13,color:"var(--muted-foreground)",marginBottom:20,lineHeight:1.5}}>Enter your UFS email and we will send a reset link.</p>
+            <label className="form-label">Email Address</label>
+            <input className="form-input" type="email" value={fpEmail} onChange={e=>setFpEmail(e.target.value)} placeholder="yourname@ufs.ac.za" style={{marginBottom:14}}/>
+            <button className="btn btn-primary" style={{width:"100%",justifyContent:"center"}} onClick={()=>setFpSent(true)} disabled={!fpEmail}>Send Reset Link</button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+  return (
+    <div style={{minHeight:"100vh",background:"#F5F6F8",display:"flex"}}>
+      <div style={{flex:"0 0 460px",background:"#1B3A6B",display:"flex",flexDirection:"column",justifyContent:"space-between",padding:"44px 44px 36px"}}>
+        <div style={{display:"flex",alignItems:"center",gap:11}}>
+          <div style={{width:38,height:38,borderRadius:9,background:"#C9A227",display:"flex",alignItems:"center",justifyContent:"center"}}><Icon.ParkingSquare size={19} className="text-white"/></div>
+          <div><div style={{fontFamily:"Outfit",fontWeight:800,fontSize:15,color:"white",letterSpacing:"-0.02em"}}>Campus Compass</div><div style={{fontSize:10,color:"rgba(255,255,255,0.45)"}}>University Smart Parking System</div></div>
+        </div>
+        <div>
+          <div style={{display:"inline-flex",alignItems:"center",gap:7,background:"rgba(201,162,39,0.2)",border:"1px solid rgba(201,162,39,0.35)",borderRadius:6,padding:"5px 11px",marginBottom:24}}>
+            <div style={{width:6,height:6,borderRadius:"50%",background:"#C9A227"}}/><span style={{fontSize:11,color:"#F0D57A",fontWeight:600,fontFamily:"Outfit"}}>University of the Free State</span>
+          </div>
+          <h1 style={{fontFamily:"Outfit",fontSize:36,fontWeight:800,color:"white",lineHeight:1.15,letterSpacing:"-0.03em",marginBottom:14}}>Where technology<br/>meets direction.</h1>
+          <p style={{fontSize:14,color:"rgba(255,255,255,0.6)",lineHeight:1.7,maxWidth:320}}>Manage permits, check real-time availability, verify vehicles, and navigate to parking — all in one platform.</p>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginTop:32}}>
+            {[{n:"40,000+",l:"Students & Staff"},{n:"3",l:"Campuses"},{n:"240+",l:"Parking Bays"},{n:"Real-time",l:"Availability"}].map(s=>(
+              <div key={s.l} style={{background:"rgba(255,255,255,0.06)",borderRadius:8,padding:"12px 14px"}}><div style={{fontFamily:"Outfit",fontSize:18,fontWeight:700,color:"#C9A227"}}>{s.n}</div><div style={{fontSize:11,color:"rgba(255,255,255,0.5)",marginTop:1}}>{s.l}</div></div>
+            ))}
+          </div>
+        </div>
+        <div style={{fontSize:11,color:"rgba(255,255,255,0.25)"}}>© 2026 UFS Campus Compass Solutions</div>
+      </div>
+      <div style={{flex:1,display:"flex",alignItems:"center",justifyContent:"center",padding:24}}>
+        <div style={{width:"100%",maxWidth:390}}>
+          <h2 style={{fontFamily:"Outfit",fontSize:24,fontWeight:700,color:"var(--foreground)",marginBottom:5}}>Sign in to your account</h2>
+          <p style={{fontSize:13,color:"var(--muted-foreground)",marginBottom:24}}>Use your UFS credentials to access the parking system.</p>
+          {err && <div style={{marginBottom:16}}><AlertBox type="error">{err}</AlertBox></div>}
+          <div style={{marginBottom:14}}><label className="form-label">Email Address</label><input className="form-input" type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="yourname@ufs.ac.za" onKeyDown={e=>e.key==="Enter"&&handleLogin()}/></div>
+          <div style={{marginBottom:8}}>
+            <label className="form-label">Password</label>
+            <div style={{position:"relative"}}>
+              <input className="form-input" type={showPw?"text":"password"} value={pw} onChange={e=>setPw(e.target.value)} placeholder="Enter your password" style={{paddingRight:42}} onKeyDown={e=>e.key==="Enter"&&handleLogin()}/>
+              <button onClick={()=>setShowPw(!showPw)} style={{position:"absolute",right:10,top:"50%",transform:"translateY(-50%)",background:"none",border:"none",cursor:"pointer",color:"var(--muted-foreground)",padding:2}}>{showPw?<Icon.EyeOff size={15}/>:<Icon.Eye size={15}/>}</button>
+            </div>
+          </div>
+          <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:22}}>
+            <label style={{display:"flex",alignItems:"center",gap:7,fontSize:13,cursor:"pointer"}}><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)} style={{accentColor:"#1B3A6B"}}/>Remember me</label>
+            <button className="btn btn-ghost btn-sm" onClick={()=>setForgot(true)} style={{fontSize:13,color:"#1B3A6B",padding:0}}>Forgot password?</button>
+          </div>
+          <button className="btn btn-primary btn-lg" style={{width:"100%",justifyContent:"center"}} onClick={handleLogin} disabled={loading||!email||!pw}>{loading?"Signing in…":"Sign In"}</button>
+          <div style={{marginTop:24,padding:14,background:"#F0F4FA",borderRadius:8,border:"1px solid var(--border)"}}>
+            <p style={{fontSize:11,fontWeight:700,color:"var(--muted-foreground)",marginBottom:9,textTransform:"uppercase",letterSpacing:"0.06em"}}>Demo accounts — password: password</p>
+            {[{label:"Student/Staff",email:"student@ufs.ac.za",c:"#1B3A6B"},{label:"Administrator",email:"admin@ufs.ac.za",c:"#1B3A6B"},{label:"Security",email:"security@ufs.ac.za",c:"#1A3A2E"},{label:"Visitor",email:"visitor@ufs.ac.za",c:"#2E1A3A"}].map(a=>(
+              <button key={a.email} className="btn btn-secondary btn-sm" style={{width:"100%",justifyContent:"flex-start",gap:8,marginBottom:5}} onClick={()=>{setEmail(a.email);setPw("password");}}>
+                <span style={{width:8,height:8,borderRadius:"50%",background:a.c,flexShrink:0}}/><span style={{fontWeight:600,minWidth:78,fontSize:12}}>{a.label}</span><span style={{color:"var(--muted-foreground)",fontFamily:"JetBrains Mono",fontSize:10}}>{a.email}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function StudentDashboard({ user, setScreen }: { user:User; setScreen:(s:string)=>void }) {
+  return (
+    <div>
+      <PageTitle title={`Welcome back, ${user.name.split(" ")[0]}`} subtitle="Here's an overview of your parking status."/>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:14,marginBottom:22}}>
+        {[{label:"Permit Status",value:"Active",icon:Icon.Permit,color:"#16A34A",bg:"#DCFCE7"},{label:"Parking Zone",value:"Zone B",icon:Icon.ParkingSquare,color:"#1B3A6B",bg:"#DBEAFE"},{label:"Zone B Availability",value:"68%",icon:Icon.BarChart,color:"#D97706",bg:"#FEF9C3"},{label:"Unread Notifications",value:"3",icon:Icon.Bell,color:"#DC2626",bg:"#FEE2E2"}].map(s=>(
+          <div key={s.label} className="stat-card">
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start"}}><div style={{fontSize:12,color:"var(--muted-foreground)",fontWeight:500}}>{s.label}</div><div style={{width:34,height:34,borderRadius:8,background:s.bg,display:"flex",alignItems:"center",justifyContent:"center",color:s.color}}><s.icon size={17}/></div></div>
+            <div style={{fontFamily:"Outfit",fontSize:22,fontWeight:700,color:s.color,lineHeight:1}}>{s.value}</div>
+          </div>
+        ))}
+      </div>
+      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:18}}>
+        <div className="card" style={{padding:"20px"}}>
+          <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:14}}><h3 style={{fontFamily:"Outfit",fontWeight:700,fontSize:15}}>Current Permit</h3><Badge status="Active"/></div>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:14}}>
+            {[{l:"Permit No.",v:"PRM-2024-0441"},{l:"Type",v:"Student Annual"},{l:"Vehicle",v:"ABC 123 GP"},{l:"Zone",v:"Zone B"},{l:"Issued",v:"01 Feb 2024"},{l:"Expires",v:"31 Jan 2025"}].map(i=>(<div key={i.l}><div style={{fontSize:10,color:"var(--muted-foreground)",fontWeight:500,marginBottom:2}}>{i.l}</div><div style={{fontSize:12,fontWeight:700,fontFamily:"JetBrains Mono"}}>{i.v}</div></div>))}
+          </div>
+          <button className="btn btn-secondary btn-sm" style={{width:"100%",justifyContent:"center"}} onClick={()=>setScreen("student-permit")}>View Full Permit & QR Code</button>
+        </div>
+        <div className="card" style={{padding:"20px"}}>
+          <h3 style={{fontFamily:"Outfit",fontWeight:700,fontSize:15,marginBottom:14}}>Quick Actions</h3>
+          <div style={{display:"grid",gap:8}}>
+            {[{label:"Apply for Permit",icon:Icon.Plus,screen:"student-apply",primary:true},{label:"View Parking Map",icon:Icon.Map,screen:"student-map"},{label:"Navigate to Parking",icon:Icon.Navigation,screen:"student-navigate"},{label:"View Notifications",icon:Icon.Bell,screen:"student-notifications"}].map(a=>(
+              <button key={a.screen} className={`btn btn-sm ${a.primary?"btn-primary":"btn-secondary"}`} style={{justifyContent:"flex-start"}} onClick={()=>setScreen(a.screen)}><a.icon size={14}/> {a.label}</button>
+            ))}
+          </div>
+        </div>
+        <div className="card" style={{padding:"20px"}}>
+          <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:14}}><h3 style={{fontFamily:"Outfit",fontWeight:700,fontSize:15}}>Notifications</h3><button className="btn btn-ghost btn-sm" onClick={()=>setScreen("student-notifications")} style={{fontSize:11,color:"#1B3A6B"}}>View all</button></div>
+          {[{t:"Permit Expiry Reminder",d:"Expires in 45 days. Renew soon.",time:"Today",u:true},{t:"Zone B — Limited",d:"Zone B is currently 85% full.",time:"Yesterday",u:true},{t:"Application Approved",d:"Your permit application was approved.",time:"3 days ago",u:false}].map((n,i)=>(
+            <div key={i} style={{display:"flex",gap:9,padding:"9px 0",borderBottom:i<2?"1px solid var(--border)":"none"}}>
+              {n.u&&<div className="notification-dot" style={{marginTop:4,flexShrink:0}}/>}
+              <div style={{marginLeft:n.u?0:17}}><div style={{fontSize:13,fontWeight:n.u?700:600}}>{n.t}</div><div style={{fontSize:11,color:"var(--muted-foreground)",marginTop:1}}>{n.d}</div><div style={{fontSize:10,color:"#94A3C0",marginTop:2,fontFamily:"JetBrains Mono"}}>{n.time}</div></div>
+            </div>
+          ))}
+        </div>
+        <div className="card" style={{padding:"20px"}}>
+          <h3 style={{fontFamily:"Outfit",fontWeight:700,fontSize:15,marginBottom:14}}>Parking Availability</h3>
+          {[{zone:"Zone A — Staff",total:48,used:38,c:"#DC2626"},{zone:"Zone B — Student",total:96,used:65,c:"#D97706"},{zone:"Zone C — Visitor",total:32,used:10,c:"#16A34A"},{zone:"Zone D — Mixed",total:64,used:44,c:"#2563EB"}].map(z=>{
+            const pct=Math.round(z.used/z.total*100);
+            return (<div key={z.zone} style={{marginBottom:12}}><div style={{display:"flex",justifyContent:"space-between",fontSize:12,marginBottom:4}}><span style={{fontWeight:500}}>{z.zone}</span><span style={{color:z.c,fontWeight:700,fontFamily:"JetBrains Mono"}}>{z.total-z.used} free</span></div><div style={{height:5,background:"#E5E7EB",borderRadius:3}}><div style={{height:"100%",width:`${pct}%`,background:z.c,borderRadius:3}}/></div></div>);
+          })}
+          <button className="btn btn-secondary btn-sm" style={{width:"100%",justifyContent:"center",marginTop:8}} onClick={()=>setScreen("student-map")}>View Full Map</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function StudentPermit({ setScreen }: { setScreen:(s:string)=>void }) {
+  return (
+    <div>
+      <PageTitle title="My Permit" subtitle="Current parking permit details and digital QR code."/>
+      <div style={{display:"grid",gridTemplateColumns:"1fr 300px",gap:18}}>
+        <div>
+          <div className="card" style={{padding:"22px",marginBottom:14}}>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:18}}><div><h3 style={{fontFamily:"Outfit",fontWeight:700,fontSize:17}}>Permit PRM-2024-0441</h3><p style={{fontSize:12,color:"var(--muted-foreground)",marginTop:2}}>Student Annual Parking Permit</p></div><Badge status="Active"/></div>
+            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:12,marginBottom:18}}>
+              {[{l:"Permit Number",v:"PRM-2024-0441"},{l:"Permit Type",v:"Student Annual"},{l:"Parking Zone",v:"Zone B — Student"},{l:"Vehicle Reg.",v:"ABC 123 GP"},{l:"Issue Date",v:"01 February 2024"},{l:"Expiry Date",v:"31 January 2025"},{l:"Applicant",v:"Thabo Mokoena"},{l:"Student No.",v:"2019123456"},{l:"Faculty",v:"Natural & Agric Sciences"}].map(i=>(<div key={i.l} style={{padding:"10px 12px",background:"var(--background)",borderRadius:6,border:"1px solid var(--border)"}}><div style={{fontSize:10,color:"var(--muted-foreground)",fontWeight:500,marginBottom:3}}>{i.l}</div><div style={{fontSize:13,fontWeight:600}}>{i.v}</div></div>))}
+            </div>
+            <div style={{display:"flex",gap:9}}><button className="btn btn-secondary btn-sm"><Icon.Download size={13}/> Download PDF</button><button className="btn btn-ghost btn-sm" onClick={()=>setScreen("student-apply")}>Apply for Renewal</button></div>
+          </div>
+          <div className="card" style={{padding:"22px"}}>
+            <h3 style={{fontFamily:"Outfit",fontWeight:700,fontSize:15,marginBottom:18}}>Application History</h3>
+            {[{l:"Permit Activated",d:"01 Feb 2024",c:"#16A34A",bg:"#DCFCE7"},{l:"Application Approved",d:"30 Jan 2024",c:"#2563EB",bg:"#DBEAFE"},{l:"Documents Verified",d:"29 Jan 2024",c:"#2563EB",bg:"#DBEAFE"},{l:"Application Submitted",d:"28 Jan 2024",c:"#D97706",bg:"#FEF9C3"}].map((item,i)=>(
+              <div key={i} className="timeline-item"><div className="timeline-dot" style={{background:item.bg,color:item.c,border:`2px solid ${item.c}`}}><Icon.Check size={9}/></div><div><div style={{fontSize:13,fontWeight:600}}>{item.l}</div><div style={{fontSize:11,color:"var(--muted-foreground)",fontFamily:"JetBrains Mono"}}>{item.d}</div></div></div>
+            ))}
+          </div>
+        </div>
+        <div>
+          <div className="card" style={{padding:"22px",textAlign:"center",marginBottom:14}}>
+            <h3 style={{fontFamily:"Outfit",fontWeight:700,fontSize:14,marginBottom:14}}>Digital Permit</h3>
+            <div style={{display:"flex",justifyContent:"center",marginBottom:10}}><QRCode size={130}/></div>
+            <div style={{fontSize:11,color:"var(--muted-foreground)",marginBottom:3}}>Permit Reference</div>
+            <div style={{fontSize:13,fontWeight:700,fontFamily:"JetBrains Mono",color:"#1B3A6B",marginBottom:12}}>PRM-2024-0441</div>
+            <div style={{fontSize:11,color:"var(--muted-foreground)",lineHeight:1.5}}>Present this QR code to Campus Security for verification.</div>
+          </div>
+          <div className="card" style={{padding:"18px"}}>
+            <h3 style={{fontFamily:"Outfit",fontWeight:700,fontSize:14,marginBottom:12}}>Permit Actions</h3>
+            <div style={{display:"grid",gap:7}}>
+              <button className="btn btn-secondary btn-sm" style={{justifyContent:"center"}} onClick={()=>setScreen("student-apply")}><Icon.Plus size={13}/> Apply for New Permit</button>
+              <button className="btn btn-secondary btn-sm" style={{justifyContent:"center"}} onClick={()=>setScreen("student-appeals")}><Icon.FileText size={13}/> Submit Appeal</button>
+              <button className="btn btn-ghost btn-sm" style={{justifyContent:"center",color:"#DC2626"}}><Icon.X size={13}/> Cancel Permit</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function StudentApply({ setScreen }: { setScreen:(s:string)=>void }) {
+  const [step,setStep]=useState(0); const [submitted,setSubmitted]=useState(false);
+  const [form,setForm]=useState({fname:"Thabo",lname:"Mokoena",sno:"2019123456",email:"thabo.mokoena@ufs.ac.za",phone:"063 456 7890",faculty:"Natural & Agricultural Sciences",vreg:"",vmake:"",vmodel:"",vcolor:"",ptype:"",zone:""});
+  const upd=(k:string,v:string)=>setForm(f=>({...f,[k]:v}));
+  const steps=["Personal Info","Vehicle Details","Permit Selection","Documents","Review & Submit"];
+  if (submitted) return (
+    <div><PageTitle title="Apply for Parking Permit"/>
+    <div className="card" style={{maxWidth:520,margin:"0 auto",padding:"44px 36px",textAlign:"center"}}>
+      <div style={{width:58,height:58,borderRadius:"50%",background:"#DCFCE7",display:"flex",alignItems:"center",justifyContent:"center",margin:"0 auto 18px"}}><Icon.Check size={26} style={{color:"#16A34A"}}/></div>
+      <h2 style={{fontFamily:"Outfit",fontWeight:700,fontSize:21,marginBottom:7}}>Application Submitted!</h2>
+      <p style={{color:"var(--muted-foreground)",fontSize:13,lineHeight:1.7,marginBottom:22}}>Your application has been received. You will be notified within 3–5 business days.</p>
+      <div style={{background:"var(--background)",borderRadius:8,padding:"14px 18px",marginBottom:22,textAlign:"left"}}><div style={{fontSize:11,color:"var(--muted-foreground)",marginBottom:5}}>Application Reference</div><div style={{fontSize:19,fontWeight:700,fontFamily:"JetBrains Mono",color:"#1B3A6B"}}>APP-2024-0088</div><div style={{fontSize:12,marginTop:5}}>Status: <Badge status="Pending"/></div></div>
+      <div style={{display:"flex",gap:9,justifyContent:"center"}}><button className="btn btn-primary" onClick={()=>setScreen("student-dashboard")}>Back to Dashboard</button><button className="btn btn-secondary" onClick={()=>setScreen("student-permit")}>View My Permits</button></div>
+    </div></div>
+  );
+  return (
+    <div><PageTitle title="Apply for Parking Permit" subtitle="Complete all steps to submit your application."/>
+    <div className="card" style={{maxWidth:700,padding:"26px 30px"}}>
+      <Steps steps={steps} current={step}/>
+      {step===0&&(<div><h3 style={{fontFamily:"Outfit",fontWeight:700,fontSize:15,marginBottom:16}}>Personal Information</h3><AlertBox type="info">Your registered UFS profile information is pre-filled. Review and complete any missing fields.</AlertBox><div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14,marginTop:18}}>{[{l:"First Name",k:"fname"},{l:"Last Name",k:"lname"},{l:"Student / Staff Number",k:"sno"},{l:"Email Address",k:"email"},{l:"Contact Number",k:"phone"},{l:"Faculty / Department",k:"faculty"}].map(f=>(<div key={f.k}><label className="form-label">{f.l}</label><input className="form-input" value={(form as any)[f.k]} onChange={e=>upd(f.k,e.target.value)}/></div>))}</div></div>)}
+      {step===1&&(<div><h3 style={{fontFamily:"Outfit",fontWeight:700,fontSize:15,marginBottom:16}}>Vehicle Information</h3><div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14}}>{[{l:"Vehicle Registration *",k:"vreg",p:"e.g. ABC 123 GP"},{l:"Vehicle Make *",k:"vmake",p:"e.g. Toyota"},{l:"Vehicle Model *",k:"vmodel",p:"e.g. Corolla"},{l:"Vehicle Colour *",k:"vcolor",p:"e.g. White"}].map(f=>(<div key={f.k}><label className="form-label">{f.l}</label><input className="form-input" value={(form as any)[f.k]} onChange={e=>upd(f.k,e.target.value)} placeholder={f.p}/></div>))}</div></div>)}
+      {step===2&&(<div><h3 style={{fontFamily:"Outfit",fontWeight:700,fontSize:15,marginBottom:16}}>Permit Type & Zone</h3><div style={{marginBottom:18}}><label className="form-label">Permit Type *</label>{[{v:"student-annual",l:"Student Annual Permit",d:"Full academic year — Zones B & D"},{v:"staff-annual",l:"Staff Annual Permit",d:"Full year — Zones A, B & D"},{v:"temporary",l:"Temporary Permit (30 days)",d:"Short-term — Zones B, C & D"}].map(opt=>(<label key={opt.v} style={{display:"flex",alignItems:"center",gap:11,padding:"11px 14px",border:`1.5px solid ${form.ptype===opt.v?"#1B3A6B":"var(--border)"}`,borderRadius:7,cursor:"pointer",background:form.ptype===opt.v?"#EEF3FF":"white",marginBottom:9}}><input type="radio" checked={form.ptype===opt.v} onChange={()=>upd("ptype",opt.v)} style={{accentColor:"#1B3A6B"}}/><div><div style={{fontSize:13,fontWeight:600}}>{opt.l}</div><div style={{fontSize:11,color:"var(--muted-foreground)"}}>{opt.d}</div></div></label>))}</div><label className="form-label">Preferred Zone *</label><select className="form-input" value={form.zone} onChange={e=>upd("zone",e.target.value)}><option value="">Select a zone…</option><option value="B">Zone B — Student Parking (96 bays)</option><option value="D">Zone D — Mixed Use (64 bays)</option></select></div>)}
+      {step===3&&(<div><h3 style={{fontFamily:"Outfit",fontWeight:700,fontSize:15,marginBottom:8}}>Supporting Documents</h3><p style={{fontSize:12,color:"var(--muted-foreground)",marginBottom:18}}>Accepted formats: PDF, JPG, PNG (max 5 MB each).</p>{[{l:"Student / Staff ID Card *",done:true},{l:"Proof of Registration / Employment *",done:false},{l:"Vehicle Registration Certificate (RC1) *",done:false},{l:"Driver's Licence (optional)",done:false}].map((d,i)=>(<div key={i} style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"11px 14px",border:"1.5px solid var(--border)",borderRadius:7,marginBottom:9,background:d.done?"#F0FDF4":"white"}}><div style={{display:"flex",alignItems:"center",gap:9}}><Icon.FileText size={16} style={{color:d.done?"#16A34A":"#94A3C0"}}/><div><div style={{fontSize:12,fontWeight:500}}>{d.l}</div>{d.done&&<div style={{fontSize:10,color:"#16A34A",marginTop:1}}>✓ Uploaded</div>}</div></div><button className={`btn btn-sm ${d.done?"btn-secondary":"btn-primary"}`}><Icon.Upload size={12}/> {d.done?"Replace":"Upload"}</button></div>))}</div>)}
+      {step===4&&(<div><h3 style={{fontFamily:"Outfit",fontWeight:700,fontSize:15,marginBottom:16}}>Review Your Application</h3><AlertBox type="info">Please review all information before submitting. You cannot edit after submission.</AlertBox><div style={{display:"grid",gap:14,marginTop:18}}>{[{title:"Personal Information",items:[{l:"Full Name",v:`${form.fname} ${form.lname}`},{l:"Student No.",v:form.sno},{l:"Email",v:form.email}]},{title:"Vehicle Information",items:[{l:"Registration",v:form.vreg||"XYZ 456 FS"},{l:"Vehicle",v:`${form.vmake||"Honda"} ${form.vmodel||"Civic"}`}]},{title:"Permit Details",items:[{l:"Type",v:form.ptype||"Student Annual"},{l:"Zone",v:`Zone ${form.zone||"B"}`}]}].map(section=>(<div key={section.title} style={{border:"1px solid var(--border)",borderRadius:7,overflow:"hidden"}}><div style={{padding:"8px 14px",background:"var(--background)",borderBottom:"1px solid var(--border)",fontSize:12,fontWeight:700}}>{section.title}</div><div style={{padding:"12px 14px",display:"grid",gridTemplateColumns:"1fr 1fr",gap:9}}>{section.items.map(i=>(<div key={i.l}><div style={{fontSize:10,color:"var(--muted-foreground)"}}>{i.l}</div><div style={{fontSize:12,fontWeight:600,marginTop:2}}>{i.v}</div></div>))}</div></div>))}</div><label style={{display:"flex",alignItems:"flex-start",gap:9,cursor:"pointer",fontSize:12,marginTop:14}}><input type="checkbox" style={{marginTop:2,accentColor:"#1B3A6B"}}/>I confirm all information is accurate and I agree to UFS Parking Policy terms and conditions.</label></div>)}
+      <div style={{display:"flex",justifyContent:"space-between",marginTop:26,paddingTop:18,borderTop:"1px solid var(--border)"}}>
+        <button className="btn btn-secondary btn-sm" onClick={()=>step>0?setStep(s=>s-1):setScreen("student-dashboard")}><Icon.ArrowLeft size={14}/> {step===0?"Cancel":"Back"}</button>
+        {step<4?<button className="btn btn-primary" onClick={()=>setStep(s=>s+1)}>Continue <Icon.ChevronRight size={14}/></button>:<button className="btn btn-accent btn-lg" onClick={()=>setSubmitted(true)}><Icon.Check size={15}/> Submit Application</button>}
+      </div>
+    </div></div>
+  );
+}
+
+function StudentMap() {
+  const [sel,setSel]=useState<string|null>(null);
+  const zones=[{id:"A",name:"Zone A — Staff",total:48,used:38,type:"Staff Only",restrictions:"Permanent staff only"},{id:"B",name:"Zone B — Student",total:96,used:65,type:"Student",restrictions:"Valid student permit required"},{id:"C",name:"Zone C — Visitor",total:32,used:10,type:"Visitor",restrictions:"Visitor passes only"},{id:"D",name:"Zone D — Mixed",total:64,used:44,type:"Mixed",restrictions:"Any valid USPMS permit"}];
+  const getStatus=(u:number,t:number)=>{const p=u/t; return p>=0.9?"Full":p>=0.7?"Limited":"Available";};
+  const colors: Record<string,string>={Available:"#16A34A",Limited:"#D97706",Full:"#DC2626"};
+  return (
+    <div><PageTitle title="Campus Parking Map" subtitle="Real-time availability for all UFS Bloemfontein campus parking zones."/>
+    <div style={{display:"grid",gridTemplateColumns:"1fr 290px",gap:18}}>
+      <div className="card" style={{padding:"18px"}}>
+        <div style={{height:380,overflow:"hidden",borderRadius:8,background:"#E8EDF5"}}><CampusMap highlight={sel||undefined}/></div>
+        <div style={{display:"flex",gap:14,marginTop:11}}>{[{c:"#16A34A",l:"Available"},{c:"#D97706",l:"Limited"},{c:"#DC2626",l:"Full"}].map(i=>(<div key={i.l} style={{display:"flex",alignItems:"center",gap:5,fontSize:11,color:"var(--muted-foreground)"}}><div style={{width:9,height:9,borderRadius:2,background:i.c}}/>{i.l}</div>))}</div>
+      </div>
+      <div>
+        <h3 style={{fontFamily:"Outfit",fontWeight:700,fontSize:14,marginBottom:12}}>Parking Zones</h3>
+        {zones.map(z=>{const status=getStatus(z.used,z.total); const pct=Math.round(z.used/z.total*100); const c=colors[status]; return(
+          <div key={z.id} className="card" style={{padding:"12px 14px",marginBottom:9,cursor:"pointer",border:sel===z.id?"2px solid #1B3A6B":"1px solid var(--border)"}} onClick={()=>setSel(sel===z.id?null:z.id)}>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:7}}><div><div style={{fontSize:13,fontWeight:700}}>{z.name}</div><div style={{fontSize:10,color:"var(--muted-foreground)"}}>{z.type}</div></div><Badge status={status}/></div>
+            <div style={{height:4,background:"#E5E7EB",borderRadius:2,marginBottom:6}}><div style={{height:"100%",width:`${pct}%`,background:c,borderRadius:2}}/></div>
+            <div style={{display:"flex",justifyContent:"space-between",fontSize:11}}><span style={{color:"var(--muted-foreground)"}}>{z.total-z.used}/{z.total} available</span><span style={{color:c,fontWeight:700,fontFamily:"JetBrains Mono"}}>{pct}%</span></div>
+            {sel===z.id&&<div style={{marginTop:9,paddingTop:9,borderTop:"1px solid var(--border)",fontSize:11,color:"var(--muted-foreground)"}}><strong>Restrictions:</strong> {z.restrictions}</div>}
+          </div>
+        );})}
+      </div>
+    </div></div>
+  );
+}
+
+function StudentNavigate() {
+  const [dest,setDest]=useState("B");
+  return (
+    <div><PageTitle title="Navigate to Parking" subtitle="Get directions to your assigned parking zone on campus."/>
+    <div style={{display:"grid",gridTemplateColumns:"1fr 270px",gap:18}}>
+      <div className="card" style={{padding:"18px"}}>
+        <div style={{height:380,overflow:"hidden",borderRadius:8,background:"#E8EDF5"}}><CampusMap highlight={dest}/></div>
+        <div style={{marginTop:12,padding:"11px 14px",background:"#EEF3FF",borderRadius:8,display:"flex",alignItems:"center",gap:9}}><Icon.Navigation size={16} style={{color:"#2563EB"}}/><div><div style={{fontSize:13,fontWeight:600}}>Estimated: 3 minutes</div><div style={{fontSize:11,color:"var(--muted-foreground)"}}>420m from Main Building entrance</div></div></div>
+      </div>
+      <div>
+        <div className="card" style={{padding:"18px",marginBottom:14}}>
+          <label className="form-label">Select Parking Zone</label>
+          <select className="form-input" value={dest} onChange={e=>setDest(e.target.value)} style={{marginBottom:12}}><option value="A">Zone A — Staff</option><option value="B">Zone B — Student</option><option value="C">Zone C — Visitor</option><option value="D">Zone D — Mixed Use</option></select>
+          <div style={{padding:"11px 12px",background:"#EEF3FF",borderRadius:8,marginBottom:12}}><div style={{fontSize:10,color:"var(--muted-foreground)",marginBottom:3}}>Assigned Bay</div><div style={{fontSize:22,fontWeight:800,fontFamily:"Outfit",color:"#1B3A6B"}}>Bay {dest}{dest==="B"?"47":"—"}</div></div>
+          <button className="btn btn-primary" style={{width:"100%",justifyContent:"center"}}><Icon.Navigation size={14}/> Start Navigation</button>
+        </div>
+        <div className="card" style={{padding:"16px"}}>
+          <h3 style={{fontFamily:"Outfit",fontWeight:700,fontSize:14,marginBottom:12}}>Directions</h3>
+          {[{n:1,t:"Exit Main Building via North entrance"},{n:2,t:"Turn right onto Ring Road"},{n:3,t:"Continue 200m past the library"},{n:4,t:"Zone B entrance on your left"},{n:5,t:"Bay B47 — Row 4, space 7"}].map(d=>(<div key={d.n} style={{display:"flex",gap:9,marginBottom:9,alignItems:"flex-start"}}><div style={{width:20,height:20,borderRadius:"50%",background:"#1B3A6B",color:"white",display:"flex",alignItems:"center",justifyContent:"center",fontSize:10,fontWeight:700,flexShrink:0}}>{d.n}</div><div style={{fontSize:12,lineHeight:1.5,paddingTop:2}}>{d.t}</div></div>))}
+        </div>
+      </div>
+    </div></div>
+  );
+}
+
+function NotificationsView({ role }: { role:Role }) {
+  const [filter,setFilter]=useState("All");
+  const notifs=[{t:"Application Approved",d:"Your application APP-2024-0088 has been approved.",time:"30 Jan 2024 14:22",cat:"Permit",u:false},{t:"Permit Activated",d:"Permit PRM-2024-0441 activated. You may park in Zone B.",time:"01 Feb 2024 08:00",cat:"Permit",u:false},{t:"Expiry Reminder",d:"Your permit expires in 45 days on 31 Jan 2025. Renew early.",time:"17 Dec 2024 09:00",cat:"Reminder",u:true},{t:"Zone B — Limited",d:"Zone B is at 87% capacity. Allow extra time.",time:"29 Dec 2024 07:45",cat:"Parking",u:true},{t:"System Maintenance",d:"USPMS unavailable 31 Dec 2024 00:00–04:00.",time:"28 Dec 2024 10:00",cat:"System",u:true}];
+  const cats=["All","Permit","Parking","Reminder","System"];
+  const filtered=filter==="All"?notifs:notifs.filter(n=>n.cat===filter);
+  return (
+    <div><PageTitle title="Notifications" subtitle="Stay informed about your permits, parking updates, and system messages."/>
+    <div style={{display:"flex",gap:9,marginBottom:18}}>{cats.map(c=><button key={c} className={`btn btn-sm ${filter===c?"btn-primary":"btn-secondary"}`} onClick={()=>setFilter(c)}>{c}</button>)}</div>
+    <div className="card" style={{overflow:"hidden"}}>
+      {filtered.map((n,i)=>(
+        <div key={i} style={{display:"flex",gap:12,padding:"14px 18px",borderBottom:i<filtered.length-1?"1px solid var(--border)":"none",background:n.u?"#F8FAFF":"white"}}>
+          <div style={{flexShrink:0,marginTop:2}}>{n.u?<div className="notification-dot" style={{marginTop:5}}/>:<div style={{width:8}}/>}</div>
+          <div style={{flex:1}}>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:3}}>
+              <div style={{fontSize:13,fontWeight:n.u?700:600}}>{n.t}</div>
+              <div style={{display:"flex",gap:7,alignItems:"center",flexShrink:0}}><span style={{fontSize:10,padding:"1px 7px",borderRadius:100,background:"#EEF1F7",color:"#6B7A99",fontWeight:600}}>{n.cat}</span><span style={{fontSize:10,color:"#94A3C0",fontFamily:"JetBrains Mono",whiteSpace:"nowrap"}}>{n.time}</span></div>
+            </div>
+            <p style={{fontSize:12,color:"var(--muted-foreground)",lineHeight:1.5}}>{n.d}</p>
+          </div>
+        </div>
+      ))}
+    </div></div>
+  );
+}
+
+function StudentAppeals({ setScreen }: { setScreen:(s:string)=>void }) {
+  const [step,setStep]=useState(0); const [submitted,setSubmitted]=useState(false); const [reason,setReason]=useState("");
+  const steps=["Rejection Details","Appeal Form","Supporting Docs","Review & Submit"];
+  if (submitted) return (<div><PageTitle title="Permit Appeal"/><div className="card" style={{maxWidth:480,margin:"0 auto",padding:"44px 36px",textAlign:"center"}}><div style={{width:58,height:58,borderRadius:"50%",background:"#DBEAFE",display:"flex",alignItems:"center",justifyContent:"center",margin:"0 auto 18px"}}><Icon.FileText size={26} style={{color:"#2563EB"}}/></div><h2 style={{fontFamily:"Outfit",fontWeight:700,fontSize:21,marginBottom:7}}>Appeal Submitted</h2><p style={{color:"var(--muted-foreground)",fontSize:13,lineHeight:1.7,marginBottom:20}}>Your appeal has been received. The Parking Office will review it within 5–7 business days.</p><div style={{background:"var(--background)",borderRadius:8,padding:"14px 18px",marginBottom:20,textAlign:"left"}}><div style={{fontSize:11,color:"var(--muted-foreground)",marginBottom:4}}>Appeal Reference</div><div style={{fontSize:19,fontWeight:700,fontFamily:"JetBrains Mono",color:"#1B3A6B"}}>APL-2024-0023</div><div style={{fontSize:12,marginTop:5}}>Status: <Badge status="Under Review"/></div></div><button className="btn btn-primary" onClick={()=>setScreen("student-dashboard")}>Back to Dashboard</button></div></div>);
+  return (
+    <div><PageTitle title="Appeal Permit Rejection" subtitle="Submit an appeal if you believe your application was rejected in error."/>
+    <div className="card" style={{maxWidth:700,padding:"26px 30px"}}>
+      <Steps steps={steps} current={step}/>
+      {step===0&&(<div><div style={{padding:"14px 18px",background:"#FEF2F2",borderRadius:8,border:"1px solid #FECACA",marginBottom:18}}><div style={{display:"flex",gap:9,alignItems:"flex-start"}}><Icon.X size={17} style={{color:"#DC2626",flexShrink:0,marginTop:2}}/><div><div style={{fontSize:13,fontWeight:700,color:"#991B1B",marginBottom:9}}>Application Rejected — APP-2024-0061</div><div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:9,marginBottom:9}}>{[{l:"Type",v:"Student Annual"},{l:"Zone",v:"Zone A — Staff"},{l:"Rejected",v:"15 Dec 2024"}].map(i=>(<div key={i.l}><div style={{fontSize:10,color:"#991B1B",opacity:0.7}}>{i.l}</div><div style={{fontSize:12,fontWeight:600,color:"#7F1D1D"}}>{i.v}</div></div>))}</div><div style={{fontSize:12,color:"#991B1B"}}><strong>Reason:</strong> Zone A is reserved for permanent staff members only. Please reapply for Zone B or Zone D.</div></div></div></div><AlertBox type="info">You may appeal if you believe this decision was made in error or if you have additional supporting information.</AlertBox></div>)}
+      {step===1&&(<div><h3 style={{fontFamily:"Outfit",fontWeight:700,fontSize:15,marginBottom:16}}>Grounds for Appeal</h3><div style={{marginBottom:14}}><label className="form-label">Appeal Category *</label><select className="form-input"><option>Incorrect rejection — I meet the criteria</option><option>New information not in original application</option><option>Medical / disability accommodation required</option><option>Other</option></select></div><div><label className="form-label">Detailed Explanation *</label><textarea className="form-input" rows={5} value={reason} onChange={e=>setReason(e.target.value)} placeholder="Explain why you believe this application should be reconsidered…" style={{resize:"vertical"}}/></div></div>)}
+      {step===2&&(<div><h3 style={{fontFamily:"Outfit",fontWeight:700,fontSize:15,marginBottom:8}}>Supporting Documents</h3><p style={{fontSize:12,color:"var(--muted-foreground)",marginBottom:18}}>Upload any documents that support your appeal.</p>{["Letter from Head of Department","Medical certificate (if applicable)","Other supporting evidence"].map((doc,i)=>(<div key={i} style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"11px 14px",border:"1.5px dashed var(--border)",borderRadius:7,marginBottom:9}}><div style={{display:"flex",alignItems:"center",gap:9}}><Icon.Upload size={15} style={{color:"var(--muted-foreground)"}}/><span style={{fontSize:12,color:"var(--muted-foreground)"}}>{doc}</span></div><button className="btn btn-secondary btn-sm"><Icon.Upload size={12}/> Upload</button></div>))}</div>)}
+      {step===3&&(<div><h3 style={{fontFamily:"Outfit",fontWeight:700,fontSize:15,marginBottom:16}}>Review Your Appeal</h3><AlertBox type="warning">Once submitted, your appeal cannot be modified.</AlertBox><div style={{marginTop:14,border:"1px solid var(--border)",borderRadius:7,overflow:"hidden"}}><div style={{padding:"8px 14px",background:"var(--background)",borderBottom:"1px solid var(--border)",fontSize:12,fontWeight:700}}>Appeal Summary</div><div style={{padding:"14px"}}>{[{l:"Application No.",v:"APP-2024-0061"},{l:"Appeal Type",v:"Incorrect rejection — I meet the criteria"},{l:"Submitted by",v:"Thabo Mokoena"}].map(i=>(<div key={i.l} style={{display:"flex",justifyContent:"space-between",padding:"5px 0",borderBottom:"1px solid var(--border)",fontSize:12}}><span style={{color:"var(--muted-foreground)"}}>{i.l}</span><span style={{fontWeight:600}}>{i.v}</span></div>))}<div style={{marginTop:9}}><div style={{fontSize:11,color:"var(--muted-foreground)",marginBottom:5}}>Reason:</div><div style={{fontSize:12,lineHeight:1.6}}>{reason||"I am a postgraduate student requiring campus access outside standard hours. Zone B is frequently full on arrival. I request consideration for Zone A access."}</div></div></div></div></div>)}
+      <div style={{display:"flex",justifyContent:"space-between",marginTop:24,paddingTop:18,borderTop:"1px solid var(--border)"}}>
+        <button className="btn btn-secondary btn-sm" onClick={()=>step>0?setStep(s=>s-1):setScreen("student-permit")}><Icon.ArrowLeft size={14}/> {step===0?"Cancel":"Back"}</button>
+        {step<3?<button className="btn btn-primary" onClick={()=>setStep(s=>s+1)}>Continue <Icon.ChevronRight size={14}/></button>:<button className="btn btn-accent btn-lg" onClick={()=>setSubmitted(true)}><Icon.Check size={15}/> Submit Appeal</button>}
+      </div>
+    </div></div>
+  );
+}
+
+function AdminDashboard({ setScreen }: { setScreen:(s:string)=>void }) {
+  return (
+    <div><PageTitle title="Administrator Dashboard" subtitle="System overview for UFS Bloemfontein Campus Parking." action={<button className="btn btn-primary btn-sm" onClick={()=>setScreen("admin-applications")}><Icon.FileText size={13}/> Manage Applications</button>}/>
+    <div style={{display:"grid",gridTemplateColumns:"repeat(6,1fr)",gap:13,marginBottom:20}}>
+      {[{l:"Total Applications",v:"247",i:Icon.FileText,c:"#1B3A6B",bg:"#DBEAFE"},{l:"Pending Review",v:"18",i:Icon.Clock,c:"#D97706",bg:"#FEF9C3"},{l:"Active Permits",v:"189",i:Icon.Permit,c:"#16A34A",bg:"#DCFCE7"},{l:"Violations",v:"34",i:Icon.Alert,c:"#DC2626",bg:"#FEE2E2"},{l:"Visitor Reservations",v:"12",i:Icon.Users,c:"#7C3AED",bg:"#EDE9FE"},{l:"Avg Occupancy",v:"74%",i:Icon.BarChart,c:"#0891B2",bg:"#CFFAFE"}].map(s=>(
+        <div key={s.l} className="stat-card" style={{cursor:"pointer"}}><div style={{width:32,height:32,borderRadius:7,background:s.bg,display:"flex",alignItems:"center",justifyContent:"center",color:s.c,marginBottom:3}}><s.i size={15}/></div><div style={{fontFamily:"Outfit",fontSize:22,fontWeight:700,color:s.c,lineHeight:1}}>{s.v}</div><div style={{fontSize:11,color:"var(--muted-foreground)"}}>{s.l}</div></div>
+      ))}
+    </div>
+    <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:18,marginBottom:18}}>
+      <div className="card" style={{padding:"18px"}}>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:13}}><h3 style={{fontFamily:"Outfit",fontWeight:700,fontSize:15}}>Pending Applications</h3><button className="btn btn-ghost btn-sm" onClick={()=>setScreen("admin-applications")} style={{fontSize:11,color:"#1B3A6B"}}>View all</button></div>
+        <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}><thead><tr style={{borderBottom:"1px solid var(--border)"}}>{["Applicant","Type","Date","Status"].map(h=><th key={h} style={{padding:"5px 9px",textAlign:"left",fontSize:10,fontWeight:700,color:"var(--muted-foreground)",textTransform:"uppercase"}}>{h}</th>)}</tr></thead>
+        <tbody>{[{n:"Lerato Nkosi",t:"Student Annual",d:"28 Dec",s:"Pending"},{n:"Johan van Wyk",t:"Staff Annual",d:"27 Dec",s:"Pending"},{n:"Amahle Dube",t:"Temporary",d:"26 Dec",s:"Pending"},{n:"Peter Scholtz",t:"Student Annual",d:"24 Dec",s:"Under Review"}].map((r,i)=>(
+          <tr key={i} className="table-row" style={{borderBottom:"1px solid var(--border)",cursor:"pointer"}} onClick={()=>setScreen("admin-applications")}><td style={{padding:"9px",fontWeight:600}}>{r.n}</td><td style={{padding:"9px",color:"var(--muted-foreground)",fontSize:11}}>{r.t}</td><td style={{padding:"9px",color:"var(--muted-foreground)",fontFamily:"JetBrains Mono",fontSize:11}}>{r.d}</td><td style={{padding:"9px"}}><Badge status={r.s}/></td></tr>
+        ))}</tbody></table>
+      </div>
+      <div className="card" style={{padding:"18px"}}>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:13}}><h3 style={{fontFamily:"Outfit",fontWeight:700,fontSize:15}}>Zone Availability</h3><button className="btn btn-ghost btn-sm" onClick={()=>setScreen("admin-monitor")} style={{fontSize:11,color:"#1B3A6B"}}>Monitor</button></div>
+        {[{z:"Zone A",u:38,t:48},{z:"Zone B",u:65,t:96},{z:"Zone C",u:10,t:32},{z:"Zone D",u:44,t:64}].map(z=>{const pct=Math.round(z.u/z.t*100); const c=pct>89?"#DC2626":pct>69?"#D97706":"#16A34A"; return(<div key={z.z} style={{marginBottom:12}}><div style={{display:"flex",justifyContent:"space-between",fontSize:12,marginBottom:4}}><span style={{fontWeight:600}}>{z.z}</span><span style={{fontFamily:"JetBrains Mono",fontSize:11,color:c}}>{z.u}/{z.t} · {pct}%</span></div><div style={{height:6,background:"#E5E7EB",borderRadius:3}}><div style={{height:"100%",width:`${pct}%`,background:c,borderRadius:3}}/></div></div>);})}
+      </div>
+    </div>
+    <div className="card" style={{padding:"18px"}}>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:13}}><h3 style={{fontFamily:"Outfit",fontWeight:700,fontSize:15}}>Recent Violations</h3><button className="btn btn-ghost btn-sm" onClick={()=>setScreen("admin-violations")} style={{fontSize:11,color:"#1B3A6B"}}>View all</button></div>
+      <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}><thead><tr style={{borderBottom:"1px solid var(--border)"}}>{["Licence Plate","Violation","Location","Date/Time","Fine","Status"].map(h=><th key={h} style={{padding:"5px 11px",textAlign:"left",fontSize:10,fontWeight:700,color:"var(--muted-foreground)",textTransform:"uppercase"}}>{h}</th>)}</tr></thead>
+      <tbody>{[{p:"XYZ 789 GP",v:"No valid permit",l:"Zone A",dt:"29 Dec 08:42",f:"R250",s:"Unpaid"},{p:"DEF 456 FS",v:"Disabled bay misuse",l:"Zone B",dt:"28 Dec 11:15",f:"R500",s:"Paid"},{p:"GHI 123 NW",v:"Expired permit",l:"Zone D",dt:"27 Dec 14:30",f:"R150",s:"Unpaid"}].map((r,i)=>(
+        <tr key={i} className="table-row" style={{borderBottom:"1px solid var(--border)"}}><td style={{padding:"9px 11px",fontFamily:"JetBrains Mono",fontWeight:700,fontSize:12}}>{r.p}</td><td style={{padding:"9px 11px"}}>{r.v}</td><td style={{padding:"9px 11px",color:"var(--muted-foreground)"}}>{r.l}</td><td style={{padding:"9px 11px",color:"var(--muted-foreground)",fontFamily:"JetBrains Mono",fontSize:11}}>{r.dt}</td><td style={{padding:"9px 11px",fontWeight:800,fontFamily:"JetBrains Mono",color:"#DC2626"}}>{r.f}</td><td style={{padding:"9px 11px"}}><Badge status={r.s}/></td></tr>
+      ))}</tbody></table>
+    </div></div>
+  );
+}
+
+function AdminApplications({ setScreen }: { setScreen:(s:string)=>void }) {
+  const [sel,setSel]=useState<number|null>(null); const [approveModal,setApproveModal]=useState(false); const [rejectModal,setRejectModal]=useState(false); const [rejectReason,setRejectReason]=useState(""); const [sf,setSf]=useState("All");
+  const [apps,setApps]=useState([{id:"APP-2024-0088",name:"Thabo Mokoena",type:"Student Annual",zone:"Zone B",date:"29 Dec 2024",status:"Pending",uid:"2019123456",email:"thabo.m@ufs.ac.za",vehicle:"Honda Civic · XYZ 456 FS"},{id:"APP-2024-0087",name:"Lerato Nkosi",type:"Student Annual",zone:"Zone B",date:"28 Dec 2024",status:"Pending",uid:"2020887654",email:"lerato.n@ufs.ac.za",vehicle:"VW Polo · LER 321 GP"},{id:"APP-2024-0086",name:"Johan van Wyk",type:"Staff Annual",zone:"Zone A",date:"27 Dec 2024",status:"Under Review",uid:"EMP-20-443",email:"j.vanwyk@ufs.ac.za",vehicle:"Toyota Hilux · JVW 888 FS"},{id:"APP-2024-0085",name:"Amahle Dube",type:"Temporary",zone:"Zone C",date:"26 Dec 2024",status:"Approved",uid:"2021334455",email:"amahle.d@ufs.ac.za",vehicle:"Hyundai i20 · AMD 100 KZN"},{id:"APP-2024-0084",name:"Peter Scholtz",type:"Student Annual",zone:"Zone D",date:"24 Dec 2024",status:"Rejected",uid:"2018776543",email:"p.scholtz@ufs.ac.za",vehicle:"Ford Fiesta · PET 200 FS"},{id:"APP-2024-0083",name:"Nomsa Khumalo",type:"Staff Annual",zone:"Zone A",date:"22 Dec 2024",status:"Approved",uid:"EMP-18-221",email:"n.khumalo@ufs.ac.za",vehicle:"BMW 3 Series · NOM 001 GP"}]);
+  const filtered=sf==="All"?apps:apps.filter(a=>a.status===sf); const s=sel!==null?apps[sel]:null;
+  const doApprove=()=>{if(sel!==null)setApps(p=>p.map((a,i)=>i===sel?{...a,status:"Approved"}:a));setApproveModal(false);setSel(null);};
+  const doReject=()=>{if(sel!==null)setApps(p=>p.map((a,i)=>i===sel?{...a,status:"Rejected"}:a));setRejectModal(false);setRejectReason("");setSel(null);};
+  return (
+    <div><PageTitle title="Manage Applications" subtitle="Review and process parking permit applications."/>
+    <div style={{display:"flex",gap:9,marginBottom:18,alignItems:"center",flexWrap:"wrap"}}>
+      <div style={{position:"relative",flex:1,maxWidth:280}}><Icon.Search size={13} style={{position:"absolute",left:9,top:"50%",transform:"translateY(-50%)",color:"var(--muted-foreground)"} as any}/><input className="form-input" placeholder="Search applicant or reference…" style={{paddingLeft:28,height:34,fontSize:12}}/></div>
+      {["All","Pending","Under Review","Approved","Rejected"].map(f=><button key={f} className={`btn btn-sm ${sf===f?"btn-primary":"btn-secondary"}`} onClick={()=>setSf(f)}>{f}</button>)}
+    </div>
+    <div style={{display:"grid",gridTemplateColumns:sel!==null?"1fr 360px":"1fr",gap:18}}>
+      <div className="card" style={{overflow:"hidden"}}>
+        <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}><thead><tr style={{borderBottom:"2px solid var(--border)",background:"var(--background)"}}>{["Ref No.","Applicant","Permit Type","Zone","Date","Status","Actions"].map(h=><th key={h} style={{padding:"9px 12px",textAlign:"left",fontSize:10,fontWeight:700,color:"var(--muted-foreground)",textTransform:"uppercase",whiteSpace:"nowrap"}}>{h}</th>)}</tr></thead>
+        <tbody>{filtered.map((app,i)=>(
+          <tr key={i} className="table-row" style={{borderBottom:"1px solid var(--border)",cursor:"pointer",background:sel===i?"#EEF3FF":"white"}} onClick={()=>setSel(sel===i?null:i)}>
+            <td style={{padding:"10px 12px",fontFamily:"JetBrains Mono",fontSize:11,color:"#1B3A6B",fontWeight:700}}>{app.id}</td><td style={{padding:"10px 12px",fontWeight:600}}>{app.name}</td><td style={{padding:"10px 12px",color:"var(--muted-foreground)"}}>{app.type}</td><td style={{padding:"10px 12px"}}>{app.zone}</td><td style={{padding:"10px 12px",color:"var(--muted-foreground)",fontFamily:"JetBrains Mono",fontSize:11}}>{app.date}</td><td style={{padding:"10px 12px"}}><Badge status={app.status}/></td>
+            <td style={{padding:"10px 12px"}}><div style={{display:"flex",gap:5}}><button className="btn btn-secondary btn-sm" style={{padding:"3px 8px"}} onClick={e=>{e.stopPropagation();setSel(i);}}><Icon.Eye size={12}/></button>{(app.status==="Pending"||app.status==="Under Review")&&<><button className="btn btn-sm" style={{background:"#DCFCE7",color:"#166534",padding:"3px 8px"}} onClick={e=>{e.stopPropagation();setSel(i);setApproveModal(true);}}><Icon.Check size={12}/></button><button className="btn btn-sm" style={{background:"#FEE2E2",color:"#991B1B",padding:"3px 8px"}} onClick={e=>{e.stopPropagation();setSel(i);setRejectModal(true);}}><Icon.X size={12}/></button></>}</div></td>
+          </tr>
+        ))}</tbody></table>
+      </div>
+      {s&&(<div className="card" style={{padding:"18px"}}>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:14}}><h3 style={{fontFamily:"Outfit",fontWeight:700,fontSize:15}}>Application Details</h3><button className="btn btn-ghost btn-sm" onClick={()=>setSel(null)} style={{padding:3}}><Icon.X size={13}/></button></div>
+        <Badge status={s.status}/>
+        <div style={{marginTop:12,display:"grid",gap:8}}>{[{l:"Reference",v:s.id},{l:"Applicant",v:s.name},{l:"ID / Reg",v:s.uid},{l:"Email",v:s.email},{l:"Permit Type",v:s.type},{l:"Zone",v:s.zone},{l:"Vehicle",v:s.vehicle},{l:"Submitted",v:s.date}].map(item=>(<div key={item.l} style={{display:"flex",justifyContent:"space-between",padding:"5px 0",borderBottom:"1px solid var(--border)",fontSize:12}}><span style={{color:"var(--muted-foreground)",flexShrink:0}}>{item.l}</span><span style={{fontWeight:600,textAlign:"right",maxWidth:185,wordBreak:"break-all"}}>{item.v}</span></div>))}</div>
+        <h4 style={{fontSize:12,fontWeight:700,marginTop:14,marginBottom:9}}>Documents</h4>
+        {["Student ID Card.pdf","Proof of Registration.pdf","Vehicle Registration (RC1).pdf"].map((doc,i)=>(<div key={i} style={{display:"flex",alignItems:"center",gap:7,padding:"6px 9px",background:"#F0FDF4",borderRadius:5,marginBottom:5,border:"1px solid #BBF7D0"}}><Icon.FileText size={13} style={{color:"#16A34A"}}/><span style={{fontSize:11,fontWeight:500,flex:1}}>{doc}</span><Icon.Eye size={12} style={{color:"#6B7A99",cursor:"pointer"}}/></div>))}
+        {(s.status==="Pending"||s.status==="Under Review")&&(<div style={{display:"flex",gap:9,marginTop:16}}><button className="btn btn-sm" style={{flex:1,justifyContent:"center",background:"#DCFCE7",color:"#166534"}} onClick={()=>setApproveModal(true)}><Icon.Check size={13}/> Approve</button><button className="btn btn-sm" style={{flex:1,justifyContent:"center",background:"#FEE2E2",color:"#991B1B"}} onClick={()=>setRejectModal(true)}><Icon.X size={13}/> Reject</button></div>)}
+        {s.status==="Approved"&&<button className="btn btn-primary btn-sm" style={{width:"100%",justifyContent:"center",marginTop:14}} onClick={()=>setScreen("admin-permits")}><Icon.Permit size={13}/> Generate Permit</button>}
+      </div>)}
+    </div>
+    {approveModal&&s&&<Modal title="Approve Application" onClose={()=>setApproveModal(false)} onConfirm={doApprove} confirmLabel="Approve Application" confirmClass="btn btn-sm" style={{background:"#DCFCE7",color:"#166534"}}><AlertBox type="info">Approve application <strong>{s.id}</strong> for <strong>{s.name}</strong>? The applicant will be notified.</AlertBox></Modal>}
+    {rejectModal&&s&&<Modal title="Reject Application" onClose={()=>setRejectModal(false)} onConfirm={doReject} confirmLabel="Confirm Rejection" confirmClass="btn btn-danger btn-sm"><AlertBox type="warning">Rejecting <strong>{s.id}</strong> for <strong>{s.name}</strong>. This cannot be undone.</AlertBox><div style={{marginTop:14}}><label className="form-label">Reason for Rejection *</label><textarea className="form-input" rows={4} value={rejectReason} onChange={e=>setRejectReason(e.target.value)} placeholder="Provide a clear reason. The applicant will see this."/></div></Modal>}
+    </div>
+  );
+}
+
+function AdminPermits({ setScreen }: { setScreen:(s:string)=>void }) {
+  const [genModal,setGenModal]=useState(false); const [generated,setGenerated]=useState(false);
+  const permits=[{no:"PRM-2024-0441",name:"Thabo Mokoena",type:"Student Annual",zone:"Zone B",veh:"ABC 123 GP",issued:"01 Feb 2024",exp:"31 Jan 2025",status:"Active"},{no:"PRM-2024-0440",name:"Nomsa Khumalo",type:"Staff Annual",zone:"Zone A",veh:"NOM 001 GP",issued:"15 Jan 2024",exp:"14 Jan 2025",status:"Active"},{no:"PRM-2024-0439",name:"Amahle Dube",type:"Temporary",zone:"Zone C",veh:"AMD 100 KZN",issued:"01 Dec 2024",exp:"31 Dec 2024",status:"Expired"},{no:"PRM-2024-0438",name:"Sipho Mahlangu",type:"Student Annual",zone:"Zone B",veh:"SIP 222 GT",issued:"01 Mar 2024",exp:"28 Feb 2025",status:"Active"},{no:"PRM-2024-0437",name:"Liezel Pretorius",type:"Staff Annual",zone:"Zone A",veh:"LIE 444 FS",issued:"01 Jan 2024",exp:"31 Dec 2024",status:"Cancelled"}];
+  return (
+    <div><PageTitle title="Manage Permits" subtitle="Generate, activate, and manage parking permits." action={<button className="btn btn-accent btn-sm" onClick={()=>setGenModal(true)}><Icon.QrCode size={13}/> Generate Permit</button>}/>
+    <div className="card" style={{overflow:"hidden"}}>
+      <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}><thead><tr style={{borderBottom:"2px solid var(--border)",background:"var(--background)"}}>{["Permit No.","Holder","Type","Zone","Vehicle","Issued","Expires","Status",""].map(h=><th key={h} style={{padding:"9px 12px",textAlign:"left",fontSize:10,fontWeight:700,color:"var(--muted-foreground)",textTransform:"uppercase",whiteSpace:"nowrap"}}>{h}</th>)}</tr></thead>
+      <tbody>{permits.map((p,i)=>(<tr key={i} className="table-row" style={{borderBottom:"1px solid var(--border)"}}><td style={{padding:"10px 12px",fontFamily:"JetBrains Mono",fontSize:11,color:"#1B3A6B",fontWeight:700}}>{p.no}</td><td style={{padding:"10px 12px",fontWeight:600}}>{p.name}</td><td style={{padding:"10px 12px",color:"var(--muted-foreground)",fontSize:11}}>{p.type}</td><td style={{padding:"10px 12px"}}>{p.zone}</td><td style={{padding:"10px 12px",fontFamily:"JetBrains Mono",fontSize:11}}>{p.veh}</td><td style={{padding:"10px 12px",color:"var(--muted-foreground)",fontFamily:"JetBrains Mono",fontSize:11}}>{p.issued}</td><td style={{padding:"10px 12px",color:"var(--muted-foreground)",fontFamily:"JetBrains Mono",fontSize:11}}>{p.exp}</td><td style={{padding:"10px 12px"}}><Badge status={p.status}/></td><td style={{padding:"10px 12px"}}><div style={{display:"flex",gap:5}}><button className="btn btn-secondary btn-sm" style={{padding:"3px 8px"}}><Icon.Eye size={12}/></button><button className="btn btn-secondary btn-sm" style={{padding:"3px 8px"}}><Icon.Edit size={12}/></button></div></td></tr>))}</tbody>
+      </table>
+    </div>
+    {genModal&&<Modal title="Generate & Activate Permit" onClose={()=>{setGenModal(false);setGenerated(false);}}>
+      {generated?(<div style={{textAlign:"center",padding:"10px 0"}}><AlertBox type="success">Permit <strong>PRM-2024-0442</strong> generated and activated. Permit holder notified.</AlertBox><div style={{display:"flex",justifyContent:"center",margin:"18px 0 12px"}}><QRCode size={110}/></div><div style={{fontSize:15,fontWeight:700,fontFamily:"JetBrains Mono",color:"#1B3A6B"}}>PRM-2024-0442</div><div style={{marginTop:9}}><Badge status="Active"/></div><button className="btn btn-primary btn-sm" style={{marginTop:18}} onClick={()=>{setGenModal(false);setGenerated(false);}}>Done</button></div>):(
+        <><AlertBox type="info">Generating permit for approved application <strong>APP-2024-0088</strong> — Thabo Mokoena.</AlertBox>
+        <div style={{display:"grid",gap:11,marginTop:14}}>{[{l:"Applicant",v:"Thabo Mokoena"},{l:"Permit Type",v:"Student Annual"},{l:"Zone",v:"Zone B — Student Parking"},{l:"Vehicle",v:"XYZ 456 FS"}].map(i=>(<div key={i.l} style={{display:"flex",justifyContent:"space-between",padding:"7px 11px",background:"var(--background)",borderRadius:5,fontSize:12}}><span style={{color:"var(--muted-foreground)"}}>{i.l}</span><span style={{fontWeight:600}}>{i.v}</span></div>))}<div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}><div><label className="form-label">Valid From</label><input className="form-input" type="date" defaultValue="2025-01-01"/></div><div><label className="form-label">Valid Until</label><input className="form-input" type="date" defaultValue="2025-12-31"/></div></div></div>
+        <div style={{display:"flex",gap:9,marginTop:18}}><button className="btn btn-ghost btn-sm" style={{flex:1,justifyContent:"center"}} onClick={()=>setGenModal(false)}>Cancel</button><button className="btn btn-accent" style={{flex:1,justifyContent:"center"}} onClick={()=>setGenerated(true)}><Icon.QrCode size={14}/> Generate & Activate</button></div></>
+      )}
+    </Modal>}
+    </div>
+  );
+}
+
+function AdminZones() {
+  const [addModal,setAddModal]=useState(false);
+  const zones=[{id:"A",name:"Zone A — Staff Parking",cap:48,avail:10,type:"Staff Only",restrictions:"Permanent staff only"},{id:"B",name:"Zone B — Student Parking",cap:96,avail:31,type:"Student",restrictions:"Valid student permit"},{id:"C",name:"Zone C — Visitor Parking",cap:32,avail:22,type:"Visitor",restrictions:"Visitor passes / reservations"},{id:"D",name:"Zone D — Mixed Use",cap:64,avail:20,type:"Mixed",restrictions:"Any valid USPMS permit"}];
+  return (
+    <div><PageTitle title="Manage Parking Zones" action={<button className="btn btn-primary btn-sm" onClick={()=>setAddModal(true)}><Icon.Plus size={13}/> Add Zone</button>}/>
+    <div style={{display:"grid",gridTemplateColumns:"repeat(2,1fr)",gap:14}}>
+      {zones.map(z=>{const pct=Math.round((z.cap-z.avail)/z.cap*100); const c=pct>89?"#DC2626":pct>69?"#D97706":"#16A34A"; return(
+        <div key={z.id} className="card" style={{padding:"18px"}}><div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:12}}><div><h3 style={{fontFamily:"Outfit",fontWeight:700,fontSize:15}}>{z.name}</h3><div style={{fontSize:11,color:"var(--muted-foreground)",marginTop:1}}>{z.type}</div></div><button className="btn btn-secondary btn-sm" style={{padding:"4px 9px"}}><Icon.Edit size={13}/></button></div>
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:10,marginBottom:12}}>{[{l:"Total",v:z.cap},{l:"Available",v:z.avail},{l:"Occupied",v:z.cap-z.avail}].map(s=>(<div key={s.l} style={{textAlign:"center",padding:"9px",background:"var(--background)",borderRadius:5}}><div style={{fontSize:18,fontWeight:800,fontFamily:"Outfit"}}>{s.v}</div><div style={{fontSize:10,color:"var(--muted-foreground)"}}>{s.l}</div></div>))}</div>
+        <div style={{height:7,background:"#E5E7EB",borderRadius:4,marginBottom:9}}><div style={{height:"100%",width:`${pct}%`,background:c,borderRadius:4}}/></div>
+        <div style={{fontSize:11,color:"var(--muted-foreground)"}}><strong>Restrictions:</strong> {z.restrictions}</div>
+        </div>
+      );})}
+    </div>
+    {addModal&&<Modal title="Add Parking Zone" onClose={()=>setAddModal(false)} onConfirm={()=>setAddModal(false)} confirmLabel="Create Zone" confirmClass="btn btn-primary btn-sm"><div style={{display:"grid",gap:12}}><div><label className="form-label">Zone Name *</label><input className="form-input" placeholder="e.g. Zone E — Evening Parking"/></div><div><label className="form-label">Zone Type *</label><select className="form-input"><option>Student</option><option>Staff Only</option><option>Visitor</option><option>Mixed</option></select></div><div><label className="form-label">Total Capacity *</label><input className="form-input" type="number" placeholder="e.g. 40"/></div><div><label className="form-label">Restrictions</label><textarea className="form-input" rows={2}/></div></div></Modal>}
+    </div>
+  );
+}
+
+function AdminBays() {
+  const [z,setZ]=useState("B");
+  const baysByZone: Record<string,{id:string;status:string}[]> = {
+    B: Array.from({length:16},(_,i)=>({id:`B${String(i+1).padStart(2,"0")}`,status:i<10?"Occupied":i<13?"Available":i===13?"Reserved":"Available"})),
+    A: Array.from({length:12},(_,i)=>({id:`A${String(i+1).padStart(2,"0")}`,status:i<8?"Occupied":"Available"})),
+    C: Array.from({length:8},(_,i)=>({id:`C${String(i+1).padStart(2,"0")}`,status:i<3?"Occupied":"Available"})),
+    D: Array.from({length:12},(_,i)=>({id:`D${String(i+1).padStart(2,"0")}`,status:i<7?"Occupied":i===7?"Reserved":"Available"})),
+  };
+  const bays=baysByZone[z]||[];
+  const colors: Record<string,string>={Occupied:"#FEE2E2",Available:"#DCFCE7",Reserved:"#EDE9FE"};
+  const tc: Record<string,string>={Occupied:"#991B1B",Available:"#166534",Reserved:"#5B21B6"};
+  return (
+    <div><PageTitle title="Manage Parking Bays" action={<button className="btn btn-primary btn-sm"><Icon.Plus size={13}/> Add Bay</button>}/>
+    <div style={{display:"flex",gap:9,marginBottom:18}}>{["A","B","C","D"].map(zn=><button key={zn} className={`btn btn-sm ${z===zn?"btn-primary":"btn-secondary"}`} onClick={()=>setZ(zn)}>Zone {zn}</button>)}</div>
+    <div className="card" style={{padding:"18px"}}>
+      <div style={{display:"flex",gap:14,marginBottom:14,alignItems:"center"}}><h3 style={{fontFamily:"Outfit",fontWeight:700,fontSize:14}}>Zone {z} — {bays.length} Bays</h3>{["Occupied","Available","Reserved"].map(s=><div key={s} style={{display:"flex",alignItems:"center",gap:5,fontSize:11,color:"var(--muted-foreground)"}}><div style={{width:9,height:9,borderRadius:2,background:colors[s]}}/>{s} ({bays.filter(b=>b.status===s).length})</div>)}</div>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(8,1fr)",gap:9}}>{bays.map(bay=>(<div key={bay.id} style={{aspectRatio:"1",borderRadius:7,background:colors[bay.status],display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",cursor:"pointer",border:`1px solid ${tc[bay.status]}30`}}><div style={{fontSize:12,fontWeight:700,fontFamily:"JetBrains Mono",color:tc[bay.status]}}>{bay.id}</div><div style={{fontSize:8,color:tc[bay.status],opacity:0.7,marginTop:1}}>{bay.status}</div></div>))}</div>
+    </div></div>
+  );
+}
+
+function AdminViolations() {
+  const violations=[{ref:"VIO-2024-0034",plate:"XYZ 789 GP",type:"No valid permit",loc:"Zone A, Bay A12",dt:"29 Dec 08:42",officer:"Constable Dlamini",fine:"R250",status:"Unpaid"},{ref:"VIO-2024-0033",plate:"DEF 456 FS",type:"Disabled bay misuse",loc:"Zone B, Bay B03",dt:"28 Dec 11:15",officer:"Constable Dlamini",fine:"R500",status:"Paid"},{ref:"VIO-2024-0032",plate:"GHI 123 NW",type:"Expired permit",loc:"Zone D, Bay D22",dt:"27 Dec 14:30",officer:"Officer Sithole",fine:"R150",status:"Unpaid"},{ref:"VIO-2024-0031",plate:"JKL 321 EC",type:"Unauthorized zone",loc:"Zone A, Bay A08",dt:"26 Dec 09:05",officer:"Constable Dlamini",fine:"R350",status:"Paid"}];
+  return (
+    <div><PageTitle title="Violations & Fines"/>
+    <div style={{display:"flex",gap:14,marginBottom:18}}>{[{l:"Total Violations",v:"34",c:"#DC2626"},{l:"Outstanding",v:"R4,400",c:"#D97706"},{l:"Collected",v:"R2,850",c:"#16A34A"}].map(s=>(<div key={s.l} className="stat-card" style={{flex:1}}><div style={{fontFamily:"Outfit",fontSize:22,fontWeight:700,color:s.c}}>{s.v}</div><div style={{fontSize:11,color:"var(--muted-foreground)"}}>{s.l}</div></div>))}</div>
+    <div className="card" style={{overflow:"hidden"}}>
+      <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}><thead><tr style={{borderBottom:"2px solid var(--border)",background:"var(--background)"}}>{["Ref","Licence Plate","Violation","Location","Date/Time","Officer","Fine","Status",""].map(h=><th key={h} style={{padding:"9px 12px",textAlign:"left",fontSize:10,fontWeight:700,color:"var(--muted-foreground)",textTransform:"uppercase",whiteSpace:"nowrap"}}>{h}</th>)}</tr></thead>
+      <tbody>{violations.map((v,i)=>(<tr key={i} className="table-row" style={{borderBottom:"1px solid var(--border)"}}><td style={{padding:"10px 12px",fontFamily:"JetBrains Mono",fontSize:11,color:"#DC2626",fontWeight:700}}>{v.ref}</td><td style={{padding:"10px 12px",fontFamily:"JetBrains Mono",fontWeight:700,fontSize:12}}>{v.plate}</td><td style={{padding:"10px 12px",fontWeight:600,fontSize:12}}>{v.type}</td><td style={{padding:"10px 12px",color:"var(--muted-foreground)",fontSize:11}}>{v.loc}</td><td style={{padding:"10px 12px",color:"var(--muted-foreground)",fontFamily:"JetBrains Mono",fontSize:10}}>{v.dt}</td><td style={{padding:"10px 12px",color:"var(--muted-foreground)",fontSize:11}}>{v.officer}</td><td style={{padding:"10px 12px",fontWeight:800,fontFamily:"JetBrains Mono",color:"#DC2626",fontSize:12}}>{v.fine}</td><td style={{padding:"10px 12px"}}><Badge status={v.status}/></td><td style={{padding:"10px 12px"}}><button className="btn btn-secondary btn-sm" style={{padding:"3px 8px"}}><Icon.Eye size={12}/></button></td></tr>))}</tbody>
+      </table>
+    </div></div>
+  );
+}
+
+function AdminMonitor() {
+  return (
+    <div><PageTitle title="Parking Monitor" subtitle="Real-time overview of all campus parking zones."/>
+    <div style={{display:"grid",gridTemplateColumns:"1fr 300px",gap:18}}>
+      <div className="card" style={{padding:"18px"}}>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12}}><h3 style={{fontFamily:"Outfit",fontWeight:700,fontSize:15}}>Campus Overview</h3><div style={{fontSize:11,color:"var(--muted-foreground)",display:"flex",alignItems:"center",gap:5}}><div style={{width:6,height:6,borderRadius:"50%",background:"#16A34A"}}/>Live · Updated 2 min ago</div></div>
+        <div style={{height:380,overflow:"hidden",borderRadius:8,background:"#E8EDF5"}}><CampusMap/></div>
+      </div>
+      <div>{[{id:"A",name:"Zone A — Staff",total:48,used:38,res:6},{id:"B",name:"Zone B — Student",total:96,used:65,res:12},{id:"C",name:"Zone C — Visitor",total:32,used:10,res:8},{id:"D",name:"Zone D — Mixed",total:64,used:44,res:4}].map(z=>{const pct=Math.round(z.used/z.total*100); const c=pct>89?"#DC2626":pct>69?"#D97706":"#16A34A"; const s=pct>89?"Full":pct>69?"Limited":"Available"; return(
+        <div key={z.id} className="card" style={{padding:"14px",marginBottom:11}}><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:9}}><div style={{fontFamily:"Outfit",fontWeight:700,fontSize:13}}>{z.name}</div><Badge status={s}/></div><div style={{height:7,background:"#E5E7EB",borderRadius:3,marginBottom:9}}><div style={{height:"100%",width:`${pct}%`,background:c,borderRadius:3}}/></div><div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:7}}>{[{l:"Available",v:z.total-z.used,c:"#16A34A"},{l:"Occupied",v:z.used,c:"#6B7A99"},{l:"Reserved",v:z.res,c:"#7C3AED"}].map(ss=>(<div key={ss.l} style={{textAlign:"center",padding:"5px",background:"var(--background)",borderRadius:5}}><div style={{fontSize:15,fontWeight:800,fontFamily:"Outfit",color:ss.c}}>{ss.v}</div><div style={{fontSize:9,color:"var(--muted-foreground)"}}>{ss.l}</div></div>))}</div></div>
+      );})}</div>
+    </div></div>
+  );
+}
+
+function AdminReservations() {
+  const res=[{ref:"RES-2024-0021",visitor:"Kefilwe Sithole",veh:"KWF 111 GP",date:"30 Dec 2024",arr:"09:00",dep:"13:00",zone:"Zone C",bay:"C-07",status:"Confirmed"},{ref:"RES-2024-0020",visitor:"Mark Johnson",veh:"MRK 202 NW",date:"29 Dec 2024",arr:"14:00",dep:"16:30",zone:"Zone C",bay:"C-12",status:"Confirmed"},{ref:"RES-2024-0019",visitor:"Fatima Ismail",veh:"FAT 303 WC",date:"28 Dec 2024",arr:"10:00",dep:"12:00",zone:"Zone C",bay:"C-04",status:"Cancelled"},{ref:"RES-2024-0018",visitor:"David Nkosi",veh:"DVN 404 LP",date:"27 Dec 2024",arr:"08:30",dep:"17:00",zone:"Zone C",bay:"C-18",status:"Confirmed"}];
+  return (
+    <div><PageTitle title="Visitor Reservations"/>
+    <div className="card" style={{overflow:"hidden"}}>
+      <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}><thead><tr style={{borderBottom:"2px solid var(--border)",background:"var(--background)"}}>{["Ref","Visitor","Vehicle","Date","Arrival","Departure","Zone","Bay","Status",""].map(h=><th key={h} style={{padding:"9px 11px",textAlign:"left",fontSize:10,fontWeight:700,color:"var(--muted-foreground)",textTransform:"uppercase",whiteSpace:"nowrap"}}>{h}</th>)}</tr></thead>
+      <tbody>{res.map((r,i)=>(<tr key={i} className="table-row" style={{borderBottom:"1px solid var(--border)"}}><td style={{padding:"10px 11px",fontFamily:"JetBrains Mono",fontSize:11,color:"#7C3AED",fontWeight:700}}>{r.ref}</td><td style={{padding:"10px 11px",fontWeight:600}}>{r.visitor}</td><td style={{padding:"10px 11px",fontFamily:"JetBrains Mono",fontSize:11}}>{r.veh}</td><td style={{padding:"10px 11px",color:"var(--muted-foreground)"}}>{r.date}</td><td style={{padding:"10px 11px",fontFamily:"JetBrains Mono",fontSize:11}}>{r.arr}</td><td style={{padding:"10px 11px",fontFamily:"JetBrains Mono",fontSize:11}}>{r.dep}</td><td style={{padding:"10px 11px"}}>{r.zone}</td><td style={{padding:"10px 11px",fontFamily:"JetBrains Mono",fontWeight:700}}>{r.bay}</td><td style={{padding:"10px 11px"}}><Badge status={r.status}/></td><td style={{padding:"10px 11px"}}><button className="btn btn-secondary btn-sm" style={{padding:"3px 8px"}}><Icon.Edit size={12}/></button></td></tr>))}</tbody>
+      </table>
+    </div></div>
+  );
+}
+
+function AdminNotifications() {
+  const [modal,setModal]=useState(false);
+  const notifs=[{id:"NOT-001",title:"System Maintenance Notice",rec:"All Users",type:"System",sent:"28 Dec 2024",status:"Delivered"},{id:"NOT-002",title:"Permit Expiry Reminder",rec:"Active Permit Holders",type:"Reminder",sent:"27 Dec 2024",status:"Delivered"},{id:"NOT-003",title:"Zone B Capacity Alert",rec:"Zone B Holders",type:"Parking",sent:"29 Dec 2024",status:"Delivered"},{id:"NOT-004",title:"New Year Parking Policy",rec:"All Users",type:"Policy",sent:"Scheduled",status:"Pending"}];
+  return (
+    <div><PageTitle title="Manage Notifications" action={<button className="btn btn-primary btn-sm" onClick={()=>setModal(true)}><Icon.Plus size={13}/> Create Notification</button>}/>
+    <div className="card" style={{overflow:"hidden"}}>
+      <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}><thead><tr style={{borderBottom:"2px solid var(--border)",background:"var(--background)"}}>{["ID","Title","Recipient","Type","Sent / Scheduled","Status",""].map(h=><th key={h} style={{padding:"9px 12px",textAlign:"left",fontSize:10,fontWeight:700,color:"var(--muted-foreground)",textTransform:"uppercase"}}>{h}</th>)}</tr></thead>
+      <tbody>{notifs.map((n,i)=>(<tr key={i} className="table-row" style={{borderBottom:"1px solid var(--border)"}}><td style={{padding:"10px 12px",fontFamily:"JetBrains Mono",fontSize:11,color:"#1B3A6B",fontWeight:700}}>{n.id}</td><td style={{padding:"10px 12px",fontWeight:600}}>{n.title}</td><td style={{padding:"10px 12px",color:"var(--muted-foreground)",fontSize:11}}>{n.rec}</td><td style={{padding:"10px 12px"}}><span style={{padding:"1px 7px",borderRadius:100,background:"#EEF1F7",fontSize:10,fontWeight:600,color:"#6B7A99"}}>{n.type}</span></td><td style={{padding:"10px 12px",color:"var(--muted-foreground)",fontFamily:"JetBrains Mono",fontSize:11}}>{n.sent}</td><td style={{padding:"10px 12px"}}><Badge status={n.status}/></td><td style={{padding:"10px 12px"}}><button className="btn btn-secondary btn-sm" style={{padding:"3px 8px"}}><Icon.Edit size={12}/></button></td></tr>))}</tbody>
+      </table>
+    </div>
+    {modal&&<Modal title="Create Notification" onClose={()=>setModal(false)} onConfirm={()=>setModal(false)} confirmLabel="Send Notification" confirmClass="btn btn-primary btn-sm"><div style={{display:"grid",gap:12}}><div><label className="form-label">Title *</label><input className="form-input" placeholder="e.g. Parking Zone Closure Notice"/></div><div><label className="form-label">Recipient Group *</label><select className="form-input"><option>All Users</option><option>Students Only</option><option>Staff Only</option><option>Active Permit Holders</option><option>Visitors</option></select></div><div><label className="form-label">Type</label><select className="form-input"><option>General</option><option>Reminder</option><option>System</option><option>Parking</option></select></div><div><label className="form-label">Message *</label><textarea className="form-input" rows={4}/></div></div></Modal>}
+    </div>
+  );
+}
+
+function AdminConfig() {
+  return (
+    <div><PageTitle title="System Configuration"/>
+    <div style={{display:"grid",gridTemplateColumns:"210px 1fr",gap:18}}>
+      <div className="card" style={{padding:"12px"}}>{["General Settings","Permit Configuration","Parking Configuration","Fine Configuration","Notification Settings","System Logs"].map((item,i)=>(<div key={item} className="sidebar-nav-item" style={{color:i===0?"#1B3A6B":"var(--muted-foreground)",background:i===0?"#EEF3FF":"transparent",fontSize:12}}>{item}</div>))}</div>
+      <div className="card" style={{padding:"22px"}}><h3 style={{fontFamily:"Outfit",fontWeight:700,fontSize:17,marginBottom:18}}>General Settings</h3><div style={{display:"grid",gap:14}}>{[{l:"Institution Name",v:"University of the Free State"},{l:"Campus Name",v:"Bloemfontein Main Campus"},{l:"System Email",v:"parking@ufs.ac.za"},{l:"Permit Processing SLA (days)",v:"3"}].map(f=>(<div key={f.l}><label className="form-label">{f.l}</label><input className="form-input" defaultValue={f.v}/></div>))}<div style={{paddingTop:8,borderTop:"1px solid var(--border)",display:"flex",gap:9}}><button className="btn btn-primary btn-sm"><Icon.Check size={13}/> Save Changes</button><button className="btn btn-ghost btn-sm">Discard</button></div></div></div>
+    </div></div>
+  );
+}
+
+function SecurityDashboard({ setScreen }: { setScreen:(s:string)=>void }) {
+  return (
+    <div><PageTitle title="Security Dashboard" subtitle="Permit verification and parking enforcement tools."/>
+    <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:13,marginBottom:22}}>
+      {[{l:"Verified Today",v:"47",c:"#16A34A",bg:"#DCFCE7",i:Icon.Check},{l:"Violations Today",v:"6",c:"#DC2626",bg:"#FEE2E2",i:Icon.Alert},{l:"Fines Issued",v:"4",c:"#D97706",bg:"#FEF9C3",i:Icon.FileText},{l:"Invalid Permits",v:"3",c:"#7C3AED",bg:"#EDE9FE",i:Icon.Shield}].map(s=>(<div key={s.l} className="stat-card"><div style={{width:32,height:32,borderRadius:7,background:s.bg,color:s.c,display:"flex",alignItems:"center",justifyContent:"center",marginBottom:3}}><s.i size={15}/></div><div style={{fontFamily:"Outfit",fontSize:22,fontWeight:700,color:s.c,lineHeight:1}}>{s.v}</div><div style={{fontSize:11,color:"var(--muted-foreground)"}}>{s.l}</div></div>))}
+    </div>
+    <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:14,marginBottom:22}}>
+      {[{label:"Scan QR Code",icon:Icon.QrCode,screen:"security-scan",desc:"Scan permit QR code with camera",primary:true},{label:"Enter Reference No.",icon:Icon.Search,screen:"security-verify",desc:"Search by permit reference number"},{label:"Search Licence Plate",icon:Icon.Car,screen:"security-search",desc:"Look up vehicle registration"}].map(a=>(<button key={a.screen} className="card" style={{padding:"18px",textAlign:"center",cursor:"pointer",border:a.primary?"2px solid #1B3A6B":"1px solid var(--border)"}} onClick={()=>setScreen(a.screen)}><div style={{width:44,height:44,borderRadius:10,background:a.primary?"#1B3A6B":"#EEF3FF",color:a.primary?"white":"#1B3A6B",display:"flex",alignItems:"center",justifyContent:"center",margin:"0 auto 10px"}}><a.icon size={20}/></div><div style={{fontFamily:"Outfit",fontWeight:700,fontSize:14,marginBottom:3}}>{a.label}</div><div style={{fontSize:11,color:"var(--muted-foreground)"}}>{a.desc}</div></button>))}
+    </div>
+    <div className="card" style={{padding:"18px"}}>
+      <h3 style={{fontFamily:"Outfit",fontWeight:700,fontSize:15,marginBottom:14}}>Recent Verifications</h3>
+      <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}><thead><tr style={{borderBottom:"1px solid var(--border)"}}>{["Licence Plate","Permit No.","Holder","Zone","Time","Result"].map(h=><th key={h} style={{padding:"5px 11px",textAlign:"left",fontSize:10,fontWeight:700,color:"var(--muted-foreground)",textTransform:"uppercase"}}>{h}</th>)}</tr></thead>
+      <tbody>{[{p:"ABC 123 GP",permit:"PRM-2024-0441",name:"Thabo Mokoena",zone:"Zone B",time:"14:32",result:"Valid"},{p:"XYZ 789 GP",permit:"—",name:"Unknown",zone:"Zone A",time:"13:55",result:"Invalid"},{p:"DEF 456 FS",permit:"PRM-2024-0440",name:"Nomsa Khumalo",zone:"Zone A",time:"11:20",result:"Valid"},{p:"GHI 123 NW",permit:"PRM-2024-0439",name:"Amahle Dube",zone:"Zone C",time:"09:44",result:"Expired"}].map((r,i)=>(<tr key={i} className="table-row" style={{borderBottom:"1px solid var(--border)"}}><td style={{padding:"9px 11px",fontFamily:"JetBrains Mono",fontWeight:700,fontSize:12}}>{r.p}</td><td style={{padding:"9px 11px",fontFamily:"JetBrains Mono",fontSize:11,color:"#1B3A6B"}}>{r.permit}</td><td style={{padding:"9px 11px",fontWeight:600}}>{r.name}</td><td style={{padding:"9px 11px",color:"var(--muted-foreground)"}}>{r.zone}</td><td style={{padding:"9px 11px",fontFamily:"JetBrains Mono",fontSize:11}}>{r.time}</td><td style={{padding:"9px 11px"}}><Badge status={r.result}/></td></tr>))}</tbody>
+      </table>
+    </div></div>
+  );
+}
+
+function SecurityScan({ setScreen }: { setScreen:(s:string)=>void }) {
+  const [state,setState]=useState<"idle"|"scanning"|"success">("idle");
+  return (
+    <div><PageTitle title="Scan QR Code"/>
+    <div style={{maxWidth:520,margin:"0 auto"}}>
+      <div className="card" style={{padding:"26px",textAlign:"center"}}>
+        {state==="idle"&&<><div style={{width:280,height:280,border:"3px dashed #94A3C0",borderRadius:14,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",margin:"0 auto 22px",background:"#F8FAFC"}}><Icon.Camera size={44} style={{color:"#94A3C0",marginBottom:10}}/><div style={{fontSize:13,color:"var(--muted-foreground)",lineHeight:1.6}}>Position the permit QR code<br/>within the frame to scan</div></div><button className="btn btn-primary btn-lg" style={{width:"100%",justifyContent:"center"}} onClick={()=>{setState("scanning");setTimeout(()=>setState("success"),2000);}}><Icon.Camera size={15}/> Activate Camera</button><button className="btn btn-ghost btn-sm" style={{marginTop:9,width:"100%"}} onClick={()=>setScreen("security-verify")}>Enter reference number manually</button></>}
+        {state==="scanning"&&<><div style={{width:280,height:280,border:"3px solid #1B3A6B",borderRadius:14,margin:"0 auto 22px",background:"#0F1C2E",position:"relative",overflow:"hidden",display:"flex",alignItems:"center",justifyContent:"center"}}><QRCode size={200}/><div style={{position:"absolute",inset:10,border:"2px solid #C9A227",borderRadius:9,opacity:0.6}}/></div><div style={{fontSize:13,color:"var(--muted-foreground)",marginBottom:14}}>Scanning… hold steady</div><button className="btn btn-secondary btn-sm" onClick={()=>setState("idle")}>Cancel</button></>}
+        {state==="success"&&<><div style={{width:280,height:280,border:"3px solid #16A34A",borderRadius:14,margin:"0 auto 22px",background:"#F0FDF4",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center"}}><div style={{width:58,height:58,borderRadius:"50%",background:"#DCFCE7",display:"flex",alignItems:"center",justifyContent:"center",marginBottom:10}}><Icon.Check size={28} style={{color:"#16A34A"}}/></div><div style={{fontSize:15,fontWeight:700,color:"#166534"}}>QR Code Scanned</div><div style={{fontSize:12,color:"#16A34A",marginTop:3,fontFamily:"JetBrains Mono"}}>PRM-2024-0441</div></div>
+        <div style={{padding:"14px 18px",background:"#F0FDF4",border:"1px solid #BBF7D0",borderRadius:8,marginBottom:18,textAlign:"left"}}><div style={{fontSize:12,fontWeight:700,color:"#166534",marginBottom:9,display:"flex",alignItems:"center",gap:7}}><Icon.Check size={14}/> VALID PERMIT</div>{[{l:"Holder",v:"Thabo Mokoena"},{l:"Permit No.",v:"PRM-2024-0441"},{l:"Vehicle",v:"ABC 123 GP"},{l:"Zone",v:"Zone B"},{l:"Expires",v:"31 Jan 2025"}].map(i=>(<div key={i.l} style={{display:"flex",justifyContent:"space-between",fontSize:12,padding:"3px 0"}}><span style={{color:"#6B7A99"}}>{i.l}</span><span style={{fontWeight:600}}>{i.v}</span></div>))}</div>
+        <div style={{display:"flex",gap:9}}><button className="btn btn-secondary btn-sm" style={{flex:1,justifyContent:"center"}} onClick={()=>setState("idle")}>Scan Another</button><button className="btn btn-danger btn-sm" style={{flex:1,justifyContent:"center"}} onClick={()=>setScreen("security-violation")}>Record Violation</button></div></>}
+      </div>
+    </div></div>
+  );
+}
+
+function SecurityVerify({ setScreen }: { setScreen:(s:string)=>void }) {
+  const [ref,setRef]=useState(""); const [result,setResult]=useState<null|"valid"|"invalid"|"expired">(null);
+  const doSearch=()=>{if(ref.toUpperCase().startsWith("PRM-2024-04"))setResult("valid"); else if(ref.toUpperCase().startsWith("PRM-2024-03"))setResult("expired"); else setResult("invalid");};
+  return (
+    <div><PageTitle title="Verify Permit — Reference Number"/>
+    <div style={{maxWidth:540}}>
+      <div className="card" style={{padding:"22px",marginBottom:18}}><label className="form-label">Permit Reference Number</label><div style={{display:"flex",gap:9}}><input className="form-input" value={ref} onChange={e=>setRef(e.target.value)} placeholder="e.g. PRM-2024-0441" style={{fontFamily:"JetBrains Mono",fontSize:14,letterSpacing:"0.05em"}} onKeyDown={e=>e.key==="Enter"&&doSearch()}/><button className="btn btn-primary" onClick={doSearch} disabled={!ref}><Icon.Search size={15}/>Search</button></div></div>
+      {result==="valid"&&(<div style={{padding:"18px 22px",background:"#F0FDF4",border:"2px solid #16A34A",borderRadius:9}}><div style={{fontSize:18,fontWeight:800,fontFamily:"Outfit",color:"#166534",marginBottom:14,display:"flex",alignItems:"center",gap:9}}><div style={{width:32,height:32,borderRadius:"50%",background:"#16A34A",display:"flex",alignItems:"center",justifyContent:"center"}}><Icon.Check size={16} style={{color:"white"}}/></div>PERMIT VALID</div>{[{l:"Permit Number",v:"PRM-2024-0441"},{l:"Permit Holder",v:"Thabo Mokoena"},{l:"Vehicle Registration",v:"ABC 123 GP"},{l:"Permit Type",v:"Student Annual"},{l:"Zone",v:"Zone B — Student Parking"},{l:"Valid Until",v:"31 January 2025"}].map(i=>(<div key={i.l} style={{display:"flex",justifyContent:"space-between",fontSize:13,padding:"7px 0",borderBottom:"1px solid #BBF7D0"}}><span style={{color:"#16A34A",opacity:0.7}}>{i.l}</span><span style={{fontWeight:700,color:"#166534"}}>{i.v}</span></div>))}<button className="btn btn-danger btn-sm" style={{marginTop:14}} onClick={()=>setScreen("security-violation")}>Record Violation Anyway</button></div>)}
+      {result==="expired"&&(<div style={{padding:"18px 22px",background:"#FEF9C3",border:"2px solid #D97706",borderRadius:9}}><div style={{fontSize:18,fontWeight:800,fontFamily:"Outfit",color:"#854D0E",marginBottom:10,display:"flex",alignItems:"center",gap:9}}><Icon.Alert size={24} style={{color:"#D97706"}}/> PERMIT EXPIRED</div><p style={{fontSize:13,color:"#854D0E"}}>This permit expired on 31 December 2023. Not authorized to park in this zone.</p><button className="btn btn-danger btn-sm" style={{marginTop:11}} onClick={()=>setScreen("security-violation")}>Record Violation</button></div>)}
+      {result==="invalid"&&(<div style={{padding:"18px 22px",background:"#FEF2F2",border:"2px solid #DC2626",borderRadius:9}}><div style={{fontSize:18,fontWeight:800,fontFamily:"Outfit",color:"#991B1B",marginBottom:10,display:"flex",alignItems:"center",gap:9}}><Icon.X size={24} style={{color:"#DC2626"}}/> NO PERMIT FOUND</div><p style={{fontSize:13,color:"#991B1B"}}>No active permit found for reference <strong style={{fontFamily:"JetBrains Mono"}}>{ref}</strong>.</p><button className="btn btn-danger btn-sm" style={{marginTop:11}} onClick={()=>setScreen("security-violation")}>Record Violation</button></div>)}
+    </div></div>
+  );
+}
+
+function SecuritySearch({ setScreen }: { setScreen:(s:string)=>void }) {
+  const [plate,setPlate]=useState(""); const [searched,setSearched]=useState(false); const [found,setFound]=useState(false);
+  const doSearch=()=>{setSearched(true);setFound(plate.toUpperCase().includes("ABC")||plate.toUpperCase().includes("NOM"));};
+  return (
+    <div><PageTitle title="Search Vehicle / Licence Plate"/>
+    <div style={{maxWidth:540}}>
+      <div className="card" style={{padding:"22px",marginBottom:18}}><label className="form-label">Vehicle Registration Number</label><div style={{display:"flex",gap:9}}><input className="form-input" value={plate} onChange={e=>setPlate(e.target.value)} placeholder="e.g. ABC 123 GP" style={{fontFamily:"JetBrains Mono",fontSize:14,letterSpacing:"0.1em",textTransform:"uppercase"}} onKeyDown={e=>e.key==="Enter"&&doSearch()}/><button className="btn btn-primary" onClick={doSearch} disabled={!plate}><Icon.Search size={15}/>Search</button></div></div>
+      {searched&&found&&(<div className="card" style={{padding:"22px"}}><div style={{display:"flex",alignItems:"center",gap:10,marginBottom:14}}><div style={{width:38,height:38,borderRadius:9,background:"#DCFCE7",display:"flex",alignItems:"center",justifyContent:"center"}}><Icon.Car size={18} style={{color:"#16A34A"}}/></div><div><div style={{fontFamily:"JetBrains Mono",fontWeight:700,fontSize:16}}>{plate.toUpperCase()}</div><Badge status="Valid"/></div></div><div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:14}}>{[{l:"Vehicle Owner",v:"Thabo Mokoena"},{l:"Permit No.",v:"PRM-2024-0441"},{l:"Vehicle",v:"Honda Civic — Silver"},{l:"Zone",v:"Zone B"},{l:"Permit Type",v:"Student Annual"},{l:"Expires",v:"31 Jan 2025"}].map(i=>(<div key={i.l} style={{padding:"9px 11px",background:"var(--background)",borderRadius:5,border:"1px solid var(--border)"}}><div style={{fontSize:10,color:"var(--muted-foreground)",marginBottom:2}}>{i.l}</div><div style={{fontSize:12,fontWeight:700}}>{i.v}</div></div>))}</div><div style={{display:"flex",gap:9}}><button className="btn btn-secondary btn-sm">View Full Permit</button><button className="btn btn-danger btn-sm" onClick={()=>setScreen("security-violation")}>Record Violation</button></div></div>)}
+      {searched&&!found&&(<div style={{padding:"20px 22px",background:"#FEF2F2",border:"2px solid #DC2626",borderRadius:9}}><div style={{fontSize:17,fontWeight:800,fontFamily:"Outfit",color:"#991B1B",marginBottom:7,display:"flex",alignItems:"center",gap:7}}><Icon.X size={20} style={{color:"#DC2626"}}/> No Permit Found</div><p style={{fontSize:13,color:"#991B1B",lineHeight:1.6}}>No valid permit found for <strong style={{fontFamily:"JetBrains Mono"}}>{plate.toUpperCase()}</strong>.</p><button className="btn btn-danger btn-sm" style={{marginTop:11}} onClick={()=>setScreen("security-violation")}>Record Violation</button></div>)}
+    </div></div>
+  );
+}
+
+function SecurityViolation({ setScreen }: { setScreen:(s:string)=>void }) {
+  const [submitted,setSubmitted]=useState(false);
+  if (submitted) return (<div><PageTitle title="Record Violation"/><div className="card" style={{maxWidth:460,margin:"0 auto",padding:"38px",textAlign:"center"}}><div style={{width:56,height:56,borderRadius:"50%",background:"#FEE2E2",display:"flex",alignItems:"center",justifyContent:"center",margin:"0 auto 14px"}}><Icon.Alert size={26} style={{color:"#DC2626"}}/></div><h2 style={{fontFamily:"Outfit",fontWeight:700,fontSize:21,marginBottom:7}}>Violation Recorded</h2><p style={{color:"var(--muted-foreground)",fontSize:13,marginBottom:18}}>Violation <strong>VIO-2024-0035</strong> recorded successfully.</p><div style={{display:"flex",gap:9,justifyContent:"center"}}><button className="btn btn-primary" onClick={()=>setScreen("security-fine")}>Issue Fine</button><button className="btn btn-secondary" onClick={()=>setScreen("security-dashboard")}>Dashboard</button></div></div></div>);
+  return (
+    <div><PageTitle title="Record Parking Violation"/>
+    <div className="card" style={{maxWidth:620,padding:"26px 30px"}}>
+      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14,marginBottom:14}}><div><label className="form-label">Vehicle Registration *</label><input className="form-input" placeholder="e.g. XYZ 789 GP" style={{fontFamily:"JetBrains Mono",textTransform:"uppercase"}}/></div><div><label className="form-label">Violation Type *</label><select className="form-input"><option>Select violation…</option><option>No valid parking permit</option><option>Expired parking permit</option><option>Parked in wrong zone</option><option>Disabled bay misuse</option><option>Parked in fire lane</option><option>Double parking</option></select></div><div><label className="form-label">Location *</label><input className="form-input" placeholder="e.g. Zone A, Bay A12"/></div><div><label className="form-label">Date & Time</label><input className="form-input" type="datetime-local" defaultValue="2024-12-29T14:35"/></div></div>
+      <div style={{marginBottom:14}}><label className="form-label">Description / Notes</label><textarea className="form-input" rows={3} placeholder="Additional details about the violation…"/></div>
+      <div style={{marginBottom:18}}><label className="form-label">Evidence Photos</label><div style={{border:"2px dashed var(--border)",borderRadius:7,padding:"18px",textAlign:"center",cursor:"pointer",background:"#F9FAFB"}}><Icon.Camera size={24} style={{color:"var(--muted-foreground)",marginBottom:6}}/><div style={{fontSize:12,color:"var(--muted-foreground)"}}>Take photo or upload evidence</div><button className="btn btn-secondary btn-sm" style={{marginTop:9}} onClick={()=>setScreen("security-evidence")}><Icon.Upload size={12}/> Upload Evidence</button></div></div>
+      <div style={{display:"flex",gap:9}}><button className="btn btn-ghost btn-sm" onClick={()=>setScreen("security-dashboard")}>Cancel</button><button className="btn btn-danger" onClick={()=>setSubmitted(true)}><Icon.Alert size={14}/> Record Violation</button></div>
+    </div></div>
+  );
+}
+
+function SecurityEvidence({ setScreen }: { setScreen:(s:string)=>void }) {
+  const [photos,setPhotos]=useState([{id:1,name:"evidence_01.jpg"}]);
+  return (
+    <div><PageTitle title="Capture Violation Evidence" subtitle="Photograph and upload evidence for violation VIO-2024-0035."/>
+    <div style={{maxWidth:620}}>
+      <div className="card" style={{padding:"22px",marginBottom:14}}>
+        <h3 style={{fontFamily:"Outfit",fontWeight:700,fontSize:15,marginBottom:14}}>Evidence Photos</h3>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:11,marginBottom:14}}>
+          {photos.map(p=>(<div key={p.id} style={{aspectRatio:"4/3",background:"#1A2B3C",borderRadius:7,position:"relative",display:"flex",alignItems:"center",justifyContent:"center"}}><div style={{textAlign:"center",color:"rgba(255,255,255,0.5)"}}><Icon.Camera size={22} style={{marginBottom:5}}/><div style={{fontSize:10,fontFamily:"JetBrains Mono"}}>{p.name}</div></div><button onClick={()=>setPhotos(prev=>prev.filter(x=>x.id!==p.id))} style={{position:"absolute",top:5,right:5,background:"rgba(220,38,38,0.8)",border:"none",borderRadius:4,padding:3,cursor:"pointer",color:"white"}}><Icon.X size={11}/></button></div>))}
+          <div style={{aspectRatio:"4/3",border:"2px dashed var(--border)",borderRadius:7,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",cursor:"pointer",background:"#F9FAFB"}} onClick={()=>setPhotos(p=>[...p,{id:Date.now(),name:`evidence_0${p.length+1}.jpg`}])}><Icon.Plus size={20} style={{color:"var(--muted-foreground)"}}/><div style={{fontSize:11,color:"var(--muted-foreground)",marginTop:5}}>Add Photo</div></div>
+        </div>
+      </div>
+      <div style={{display:"flex",gap:9}}><button className="btn btn-ghost btn-sm" onClick={()=>setScreen("security-violation")}>Back</button><button className="btn btn-primary" onClick={()=>setScreen("security-fine")}><Icon.Check size={14}/> Attach & Continue</button></div>
+    </div></div>
+  );
+}
+
+function SecurityFine({ setScreen }: { setScreen:(s:string)=>void }) {
+  const [issued,setIssued]=useState(false); const [ft,setFt]=useState("standard");
+  const amounts: Record<string,number>={standard:250,serious:500,repeated:750};
+  if (issued) return (<div><PageTitle title="Issue Parking Fine"/><div className="card" style={{maxWidth:460,margin:"0 auto",padding:"38px",textAlign:"center"}}><div style={{width:56,height:56,borderRadius:"50%",background:"#DCFCE7",display:"flex",alignItems:"center",justifyContent:"center",margin:"0 auto 14px"}}><Icon.Check size={26} style={{color:"#16A34A"}}/></div><h2 style={{fontFamily:"Outfit",fontWeight:700,fontSize:21,marginBottom:7}}>Fine Issued</h2><p style={{color:"var(--muted-foreground)",fontSize:13,lineHeight:1.7,marginBottom:18}}>Parking fine <strong>FIN-2024-0052</strong> has been issued.</p><div style={{background:"var(--background)",borderRadius:7,padding:"13px 16px",marginBottom:18,textAlign:"left"}}>{[{l:"Fine Reference",v:"FIN-2024-0052"},{l:"Amount",v:`R${amounts[ft]}`},{l:"Licence Plate",v:"XYZ 789 GP"}].map(i=>(<div key={i.l} style={{display:"flex",justifyContent:"space-between",padding:"5px 0",borderBottom:"1px solid var(--border)",fontSize:12}}><span style={{color:"var(--muted-foreground)"}}>{i.l}</span><span style={{fontWeight:700}}>{i.v}</span></div>))}<div style={{display:"flex",justifyContent:"space-between",padding:"5px 0",fontSize:12}}><span style={{color:"var(--muted-foreground)"}}>Status</span><Badge status="Unpaid"/></div></div><button className="btn btn-primary" onClick={()=>setScreen("security-dashboard")}>Back to Dashboard</button></div></div>);
+  return (
+    <div><PageTitle title="Generate & Issue Parking Fine"/>
+    <div className="card" style={{maxWidth:540,padding:"26px 30px"}}>
+      <div style={{padding:"12px 14px",background:"#FEF2F2",border:"1px solid #FECACA",borderRadius:7,marginBottom:18}}>{[{l:"Violation",v:"VIO-2024-0035"},{l:"Licence Plate",v:"XYZ 789 GP"},{l:"Offence",v:"No valid parking permit"},{l:"Location",v:"Zone A, Bay A12"}].map(i=>(<div key={i.l} style={{display:"flex",justifyContent:"space-between",fontSize:12,padding:"3px 0"}}><span style={{color:"#991B1B",opacity:0.7}}>{i.l}</span><span style={{fontWeight:700,color:"#991B1B"}}>{i.v}</span></div>))}</div>
+      <label className="form-label">Fine Category *</label>
+      <div style={{display:"grid",gap:9,marginBottom:16}}>{[{v:"standard",l:"Standard Fine",d:"First offence / minor violation",a:"R250"},{v:"serious",l:"Serious Fine",d:"Safety hazard / repeated offence",a:"R500"},{v:"repeated",l:"Repeated Offence",d:"3rd or more offence in 30 days",a:"R750"}].map(opt=>(<label key={opt.v} style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"10px 13px",border:`1.5px solid ${ft===opt.v?"#DC2626":"var(--border)"}`,borderRadius:7,cursor:"pointer",background:ft===opt.v?"#FEF2F2":"white"}}><div style={{display:"flex",alignItems:"center",gap:9}}><input type="radio" checked={ft===opt.v} onChange={()=>setFt(opt.v)} style={{accentColor:"#DC2626"}}/><div><div style={{fontSize:13,fontWeight:600}}>{opt.l}</div><div style={{fontSize:11,color:"var(--muted-foreground)"}}>{opt.d}</div></div></div><div style={{fontSize:17,fontWeight:800,fontFamily:"Outfit",color:"#DC2626"}}>{opt.a}</div></label>))}</div>
+      <div style={{padding:"12px 14px",background:"#FEF9C3",borderRadius:7,marginBottom:18,display:"flex",justifyContent:"space-between",alignItems:"center"}}><span style={{fontSize:14,fontWeight:600}}>Total Fine Amount</span><span style={{fontSize:22,fontWeight:800,fontFamily:"Outfit",color:"#DC2626"}}>R{amounts[ft]}</span></div>
+      <div style={{display:"flex",gap:9}}><button className="btn btn-ghost btn-sm" onClick={()=>setScreen("security-violation")}>Back</button><button className="btn btn-danger btn-lg" style={{flex:1,justifyContent:"center"}} onClick={()=>setIssued(true)}><Icon.FileText size={15}/> Issue Fine — R{amounts[ft]}</button></div>
+    </div></div>
+  );
+}
+
+function VisitorDashboard({ user, setScreen }: { user:User; setScreen:(s:string)=>void }) {
+  return (
+    <div><PageTitle title={`Welcome, ${user.name.split(" ")[0]}`} subtitle="Your visitor parking information and reservation details."/>
+    <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:14,marginBottom:20}}>
+      {[{l:"Registration Status",v:"Confirmed",c:"#16A34A"},{l:"Reservation Status",v:"Confirmed",c:"#1B3A6B"},{l:"Permit Status",v:"Active",c:"#16A34A"}].map(s=>(<div key={s.l} className="stat-card"><div style={{fontSize:11,color:"var(--muted-foreground)",fontWeight:500}}>{s.l}</div><div style={{fontFamily:"Outfit",fontSize:18,fontWeight:700,color:s.c,marginTop:3}}>{s.v}</div></div>))}
+    </div>
+    <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:18}}>
+      <div className="card" style={{padding:"18px"}}>
+        <h3 style={{fontFamily:"Outfit",fontWeight:700,fontSize:15,marginBottom:14}}>Upcoming Reservation</h3>
+        <div style={{padding:"14px",background:"#EEF3FF",borderRadius:8,marginBottom:14}}>
+          <div style={{display:"flex",gap:9,alignItems:"center",marginBottom:11}}><Icon.CalendarDays size={18} style={{color:"#1B3A6B"}}/><div><div style={{fontSize:14,fontWeight:700}}>30 December 2024</div><div style={{fontSize:12,color:"var(--muted-foreground)"}}>09:00 — 13:00</div></div></div>
+          {[{l:"Zone",v:"Zone C — Visitor"},{l:"Assigned Bay",v:"C-07"},{l:"Vehicle",v:"KWF 111 GP"},{l:"Ref",v:"RES-2024-0021"}].map(i=>(<div key={i.l} style={{display:"flex",justifyContent:"space-between",fontSize:12,padding:"4px 0"}}><span style={{color:"var(--muted-foreground)"}}>{i.l}</span><span style={{fontWeight:700,fontFamily:i.l==="Ref"?"JetBrains Mono":undefined}}>{i.v}</span></div>))}
+        </div>
+        <div style={{display:"flex",gap:9}}><button className="btn btn-primary btn-sm" style={{flex:1,justifyContent:"center"}} onClick={()=>setScreen("visitor-navigate")}><Icon.Navigation size={13}/> Navigate</button><button className="btn btn-secondary btn-sm" style={{flex:1,justifyContent:"center"}} onClick={()=>setScreen("visitor-permit")}><Icon.QrCode size={13}/> View Permit</button></div>
+      </div>
+      <div className="card" style={{padding:"18px"}}>
+        <h3 style={{fontFamily:"Outfit",fontWeight:700,fontSize:15,marginBottom:14}}>Quick Actions</h3>
+        {[{l:"Make a Reservation",i:Icon.CalendarDays,s:"visitor-reserve",primary:true},{l:"View My Permit",i:Icon.QrCode,s:"visitor-permit"},{l:"Navigate to Parking",i:Icon.Navigation,s:"visitor-navigate"},{l:"Notifications",i:Icon.Bell,s:"visitor-notifications"}].map(a=>(<button key={a.s} className={`btn btn-sm ${a.primary?"btn-primary":"btn-secondary"}`} style={{width:"100%",justifyContent:"flex-start",marginBottom:7}} onClick={()=>setScreen(a.s)}><a.i size={14}/> {a.l}</button>))}
+      </div>
+    </div></div>
+  );
+}
+
+function VisitorRegister() {
+  const [step,setStep]=useState(0); const [done,setDone]=useState(false);
+  const steps=["Personal Info","Visit Details","Review & Submit"];
+  if (done) return (<div className="card" style={{maxWidth:480,margin:"0 auto",padding:"44px 36px",textAlign:"center"}}><div style={{width:56,height:56,borderRadius:"50%",background:"#DCFCE7",display:"flex",alignItems:"center",justifyContent:"center",margin:"0 auto 16px"}}><Icon.Check size={26} style={{color:"#16A34A"}}/></div><h2 style={{fontFamily:"Outfit",fontWeight:700,fontSize:21,marginBottom:6}}>Registration Complete</h2><p style={{fontSize:13,color:"var(--muted-foreground)"}}>Visitor reference: <strong style={{fontFamily:"JetBrains Mono"}}>VIS-2024-0189</strong></p></div>);
+  return (
+    <div><PageTitle title="Visitor Registration"/>
+    <div className="card" style={{maxWidth:660,padding:"26px 30px"}}>
+      <Steps steps={steps} current={step}/>
+      {step===0&&(<div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14}}>{[{l:"Full Name *",p:"Kefilwe Sithole",span:false},{l:"ID / Passport Number *",p:"8901234567089",span:false},{l:"Contact Number *",p:"083 234 5678",span:false},{l:"Email Address *",p:"kefilwe@example.com",span:false},{l:"Organisation / Company",p:"Department of Agriculture",span:true}].map(f=>(<div key={f.l} style={{gridColumn:f.span?"span 2":undefined}}><label className="form-label">{f.l}</label><input className="form-input" defaultValue={f.p}/></div>))}</div>)}
+      {step===1&&(<div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14}}><div style={{gridColumn:"span 2"}}><label className="form-label">Purpose of Visit *</label><select className="form-input"><option>Meeting / Appointment</option><option>Conference</option><option>Interview</option><option>Delivery</option><option>Other</option></select></div><div><label className="form-label">Visit Date *</label><input className="form-input" type="date" defaultValue="2024-12-30"/></div><div><label className="form-label">Arrival Time *</label><input className="form-input" type="time" defaultValue="09:00"/></div><div><label className="form-label">Departure Time *</label><input className="form-input" type="time" defaultValue="13:00"/></div><div><label className="form-label">Vehicle Registration</label><input className="form-input" defaultValue="KWF 111 GP" style={{fontFamily:"JetBrains Mono",textTransform:"uppercase"}}/></div></div>)}
+      {step===2&&(<div><AlertBox type="info">Review your information before submitting.</AlertBox><div style={{marginTop:14,border:"1px solid var(--border)",borderRadius:7,overflow:"hidden"}}><div style={{padding:"8px 14px",background:"var(--background)",borderBottom:"1px solid var(--border)",fontSize:12,fontWeight:700}}>Registration Summary</div><div style={{padding:"12px 14px",display:"grid",gridTemplateColumns:"1fr 1fr",gap:9}}>{[{l:"Name",v:"Kefilwe Sithole"},{l:"ID No.",v:"8901234567089"},{l:"Contact",v:"083 234 5678"},{l:"Purpose",v:"Meeting / Appointment"},{l:"Date",v:"30 Dec 2024"},{l:"Time",v:"09:00 — 13:00"},{l:"Vehicle",v:"KWF 111 GP"}].map(i=>(<div key={i.l}><div style={{fontSize:10,color:"var(--muted-foreground)"}}>{i.l}</div><div style={{fontSize:12,fontWeight:600}}>{i.v}</div></div>))}</div></div></div>)}
+      <div style={{display:"flex",justifyContent:"space-between",marginTop:24,paddingTop:16,borderTop:"1px solid var(--border)"}}><button className="btn btn-secondary btn-sm" onClick={()=>step>0?setStep(s=>s-1):undefined} disabled={step===0}><Icon.ArrowLeft size={13}/> Back</button>{step<2?<button className="btn btn-primary" onClick={()=>setStep(s=>s+1)}>Continue <Icon.ChevronRight size={13}/></button>:<button className="btn btn-accent" onClick={()=>setDone(true)}><Icon.Check size={14}/> Submit Registration</button>}</div>
+    </div></div>
+  );
+}
+
+function VisitorReserve({ setScreen }: { setScreen:(s:string)=>void }) {
+  const [step,setStep]=useState(0); const [done,setDone]=useState(false);
+  const steps=["Date & Time","Zone Selection","Vehicle","Review & Confirm"];
+  if (done) return (<div><PageTitle title="Reserve Visitor Parking"/><div className="card" style={{maxWidth:480,margin:"0 auto",padding:"44px 36px",textAlign:"center"}}><div style={{width:56,height:56,borderRadius:"50%",background:"#DCFCE7",display:"flex",alignItems:"center",justifyContent:"center",margin:"0 auto 16px"}}><Icon.Check size={26} style={{color:"#16A34A"}}/></div><h2 style={{fontFamily:"Outfit",fontWeight:700,fontSize:21,marginBottom:6}}>Reservation Confirmed!</h2><p style={{color:"var(--muted-foreground)",fontSize:13,marginBottom:18}}>Your parking bay has been reserved.</p><div style={{background:"var(--background)",borderRadius:7,padding:"13px 16px",marginBottom:18,textAlign:"left"}}>{[{l:"Reservation Ref",v:"RES-2024-0022"},{l:"Date",v:"30 December 2024"},{l:"Time",v:"09:00 — 13:00"},{l:"Zone",v:"Zone C — Visitor"},{l:"Assigned Bay",v:"C-09"}].map(i=>(<div key={i.l} style={{display:"flex",justifyContent:"space-between",padding:"5px 0",borderBottom:"1px solid var(--border)",fontSize:12}}><span style={{color:"var(--muted-foreground)"}}>{i.l}</span><span style={{fontWeight:700}}>{i.v}</span></div>))}</div><div style={{display:"flex",gap:9,justifyContent:"center"}}><button className="btn btn-primary" onClick={()=>setScreen("visitor-permit")}>View My Permit</button><button className="btn btn-secondary" onClick={()=>setScreen("visitor-dashboard")}>Dashboard</button></div></div></div>);
+  return (
+    <div><PageTitle title="Reserve Visitor Parking"/>
+    <div className="card" style={{maxWidth:660,padding:"26px 30px"}}>
+      <Steps steps={steps} current={step}/>
+      {step===0&&(<div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14}}><div style={{gridColumn:"span 2"}}><label className="form-label">Visit Date *</label><input className="form-input" type="date" defaultValue="2024-12-30"/></div><div><label className="form-label">Arrival Time *</label><input className="form-input" type="time" defaultValue="09:00"/></div><div><label className="form-label">Departure Time *</label><input className="form-input" type="time" defaultValue="13:00"/></div></div>)}
+      {step===1&&(<div><h3 style={{fontFamily:"Outfit",fontWeight:700,fontSize:14,marginBottom:14}}>Available Zones</h3>{[{id:"C",name:"Zone C — Visitor Parking",avail:22,total:32,status:"Available"},{id:"D",name:"Zone D — Mixed Use",avail:8,total:64,status:"Limited"}].map(z=>(<div key={z.id} className="card" style={{padding:"14px",marginBottom:10,border:z.id==="C"?"2px solid #1B3A6B":"1px solid var(--border)",cursor:"pointer",background:z.id==="C"?"#EEF3FF":"white"}}><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:7}}><div style={{fontFamily:"Outfit",fontWeight:700,fontSize:14}}>{z.name}</div><Badge status={z.status}/></div><div style={{fontSize:12,color:"var(--muted-foreground)"}}>{z.avail} bays available of {z.total}</div>{z.id==="C"&&<div style={{fontSize:11,color:"#1B3A6B",marginTop:5,fontWeight:600}}>✓ Selected</div>}</div>))}</div>)}
+      {step===2&&(<div style={{display:"grid",gap:14}}><div><label className="form-label">Vehicle Registration *</label><input className="form-input" defaultValue="KWF 111 GP" style={{fontFamily:"JetBrains Mono",textTransform:"uppercase"}}/></div><div><label className="form-label">Vehicle Make</label><input className="form-input" placeholder="e.g. Toyota"/></div><div style={{padding:"12px 14px",background:"#DCFCE7",borderRadius:7,border:"1px solid #BBF7D0"}}><div style={{fontSize:12,fontWeight:700,color:"#166534",marginBottom:3}}>✓ Bay C-09 available for your selected time</div><div style={{fontSize:11,color:"#16A34A"}}>Zone C, Row 1, Space 9 — 30 Dec 2024, 09:00–13:00</div></div></div>)}
+      {step===3&&(<div><AlertBox type="info">Review before confirming. A temporary permit will be issued upon confirmation.</AlertBox><div style={{marginTop:14,border:"1px solid var(--border)",borderRadius:7,overflow:"hidden"}}>{[{l:"Date",v:"30 December 2024"},{l:"Time",v:"09:00 — 13:00"},{l:"Zone",v:"Zone C — Visitor Parking"},{l:"Assigned Bay",v:"C-09"},{l:"Vehicle",v:"KWF 111 GP"}].map(i=>(<div key={i.l} style={{display:"flex",justifyContent:"space-between",padding:"9px 14px",borderBottom:"1px solid var(--border)",fontSize:13}}><span style={{color:"var(--muted-foreground)"}}>{i.l}</span><span style={{fontWeight:700}}>{i.v}</span></div>))}</div></div>)}
+      <div style={{display:"flex",justifyContent:"space-between",marginTop:24,paddingTop:16,borderTop:"1px solid var(--border)"}}><button className="btn btn-secondary btn-sm" onClick={()=>step>0?setStep(s=>s-1):undefined} disabled={step===0}><Icon.ArrowLeft size={13}/> Back</button>{step<3?<button className="btn btn-primary" onClick={()=>setStep(s=>s+1)}>Continue <Icon.ChevronRight size={13}/></button>:<button className="btn btn-accent" onClick={()=>setDone(true)}><Icon.Check size={14}/> Confirm Reservation</button>}</div>
+    </div></div>
+  );
+}
+
+function VisitorPermit({ setScreen }: { setScreen:(s:string)=>void }) {
+  const [cancelModal,setCancelModal]=useState(false); const [cancelled,setCancelled]=useState(false);
+  return (
+    <div><PageTitle title="Temporary Visitor Permit"/>
+    <div style={{maxWidth:480,margin:"0 auto"}}>
+      <div className="card" style={{padding:"26px 30px",background:"#1B3A6B",color:"white",marginBottom:14}}>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:18}}><div><div style={{fontSize:10,opacity:0.55,marginBottom:3,letterSpacing:"0.1em",textTransform:"uppercase"}}>Temporary Visitor Permit</div><div style={{fontFamily:"Outfit",fontSize:20,fontWeight:800}}>USPMS / UFS</div></div><div style={{background:cancelled?"#DC2626":"#16A34A",borderRadius:100,padding:"3px 10px",fontSize:10,fontWeight:700}}>{cancelled?"CANCELLED":"ACTIVE"}</div></div>
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,marginBottom:18}}>{[{l:"Visitor Name",v:"Kefilwe Sithole"},{l:"Vehicle Reg.",v:"KWF 111 GP"},{l:"Reservation Ref",v:"RES-2024-0021"},{l:"Assigned Bay",v:"C-07"},{l:"Zone",v:"Zone C — Visitor"},{l:"Valid",v:"09:00–13:00, 30 Dec"}].map(i=>(<div key={i.l}><div style={{fontSize:9,opacity:0.5,marginBottom:2,textTransform:"uppercase",letterSpacing:"0.08em"}}>{i.l}</div><div style={{fontSize:12,fontWeight:700}}>{i.v}</div></div>))}</div>
+        <div style={{background:"rgba(255,255,255,0.08)",borderRadius:8,padding:"14px",display:"flex",justifyContent:"center",marginBottom:10}}>{cancelled?<div style={{textAlign:"center",padding:"18px",opacity:0.4}}><Icon.X size={44} style={{color:"white"}}/><div style={{fontSize:12,marginTop:6}}>Permit Cancelled</div></div>:<QRCode size={120}/>}</div>
+        <div style={{textAlign:"center",fontSize:11,opacity:0.45}}>Present this QR code at the parking entrance</div>
+      </div>
+      {!cancelled&&(<div style={{display:"flex",gap:9}}><button className="btn btn-primary btn-sm" style={{flex:1,justifyContent:"center"}} onClick={()=>setScreen("visitor-navigate")}><Icon.Navigation size={13}/> Navigate to Bay</button><button className="btn btn-secondary btn-sm" style={{flex:1,justifyContent:"center"}}><Icon.Download size={13}/> Download</button><button className="btn btn-ghost btn-sm" style={{color:"#DC2626"}} onClick={()=>setCancelModal(true)}><Icon.X size={13}/> Cancel</button></div>)}
+    </div>
+    {cancelModal&&<Modal title="Cancel Reservation" onClose={()=>setCancelModal(false)} onConfirm={()=>{setCancelled(true);setCancelModal(false);}} confirmLabel="Yes, Cancel Reservation" confirmClass="btn btn-danger btn-sm"><AlertBox type="warning">Cancel reservation <strong>RES-2024-0021</strong>? This will release Bay C-07 and invalidate your temporary permit immediately.</AlertBox></Modal>}
+    </div>
+  );
+}
+
+function VisitorNavigate() {
+  return (
+    <div><PageTitle title="Navigate to Your Bay" subtitle="Directions to Zone C, Bay C-07."/>
+    <div style={{display:"grid",gridTemplateColumns:"1fr 250px",gap:18}}>
+      <div className="card" style={{padding:"18px"}}><div style={{height:380,overflow:"hidden",borderRadius:8,background:"#E8EDF5"}}><CampusMap highlight="C"/></div><div style={{marginTop:11,padding:"10px 14px",background:"#EEF3FF",borderRadius:7,display:"flex",alignItems:"center",gap:9}}><Icon.Navigation size={15} style={{color:"#1B3A6B"}}/><div><div style={{fontSize:13,fontWeight:600}}>4 minutes walk</div><div style={{fontSize:11,color:"var(--muted-foreground)"}}>580m from Main Entrance</div></div></div></div>
+      <div>
+        <div className="card" style={{padding:"18px",marginBottom:12}}><h3 style={{fontFamily:"Outfit",fontWeight:700,fontSize:14,marginBottom:11}}>Your Destination</h3><div style={{padding:"12px",background:"#EEF3FF",borderRadius:7,textAlign:"center",marginBottom:12}}><div style={{fontSize:10,color:"var(--muted-foreground)",marginBottom:3}}>Assigned Bay</div><div style={{fontSize:30,fontWeight:800,fontFamily:"Outfit",color:"#1B3A6B"}}>C-07</div><div style={{fontSize:11,color:"var(--muted-foreground)"}}>Zone C — Visitor</div></div><button className="btn btn-primary" style={{width:"100%",justifyContent:"center"}}><Icon.Navigation size={13}/> Start Navigation</button></div>
+        <div className="card" style={{padding:"16px"}}>{[{n:1,t:"Enter campus via Main Gate"},{n:2,t:"Turn left at first roundabout"},{n:3,t:"Zone C is 200m ahead on right"},{n:4,t:"Bay C-07 — Row 1, near entrance"}].map(d=>(<div key={d.n} style={{display:"flex",gap:8,marginBottom:8,alignItems:"flex-start"}}><div style={{width:19,height:19,borderRadius:"50%",background:"#7C3AED",color:"white",display:"flex",alignItems:"center",justifyContent:"center",fontSize:10,fontWeight:700,flexShrink:0}}>{d.n}</div><div style={{fontSize:12,lineHeight:1.5,paddingTop:1}}>{d.t}</div></div>))}</div>
+      </div>
+    </div></div>
+  );
+}
+
+export default function App() {
+  const [user,setUser]=useState<User|null>(null);
+  const [screen,setScreen]=useState("login");
+  const handleLogin=(u:User)=>{setUser(u);setScreen(`${u.role}-dashboard`);};
+  const handleLogout=()=>{setUser(null);setScreen("login");};
+  if (!user) return <LoginScreen onLogin={handleLogin}/>;
+  const renderScreen = () => {
+    switch(screen) {
+      case "student-dashboard": return <StudentDashboard user={user} setScreen={setScreen}/>;
+      case "student-permit": return <StudentPermit setScreen={setScreen}/>;
+      case "student-apply": return <StudentApply setScreen={setScreen}/>;
+      case "student-map": return <StudentMap/>;
+      case "student-navigate": return <StudentNavigate/>;
+      case "student-notifications": return <NotificationsView role={user.role}/>;
+      case "student-appeals": return <StudentAppeals setScreen={setScreen}/>;
+      case "admin-dashboard": return <AdminDashboard setScreen={setScreen}/>;
+      case "admin-applications": return <AdminApplications setScreen={setScreen}/>;
+      case "admin-permits": return <AdminPermits setScreen={setScreen}/>;
+      case "admin-zones": return <AdminZones/>;
+      case "admin-bays": return <AdminBays/>;
+      case "admin-reservations": return <AdminReservations/>;
+      case "admin-violations": return <AdminViolations/>;
+      case "admin-notifications": return <AdminNotifications/>;
+      case "admin-monitor": return <AdminMonitor/>;
+      case "admin-config": return <AdminConfig/>;
+      case "security-dashboard": return <SecurityDashboard setScreen={setScreen}/>;
+      case "security-scan": return <SecurityScan setScreen={setScreen}/>;
+      case "security-verify": return <SecurityVerify setScreen={setScreen}/>;
+      case "security-search": return <SecuritySearch setScreen={setScreen}/>;
+      case "security-violation": return <SecurityViolation setScreen={setScreen}/>;
+      case "security-evidence": return <SecurityEvidence setScreen={setScreen}/>;
+      case "security-fine": return <SecurityFine setScreen={setScreen}/>;
+      case "visitor-dashboard": return <VisitorDashboard user={user} setScreen={setScreen}/>;
+      case "visitor-register": return <VisitorRegister/>;
+      case "visitor-reserve": return <VisitorReserve setScreen={setScreen}/>;
+      case "visitor-permit": return <VisitorPermit setScreen={setScreen}/>;
+      case "visitor-navigate": return <VisitorNavigate/>;
+      case "visitor-notifications": return <NotificationsView role={user.role}/>;
+      default: return <div style={{padding:40,color:"var(--muted-foreground)"}}>Screen not found: {screen}</div>;
+    }
+  };
+  return <Shell user={user} screen={screen} setScreen={setScreen} onLogout={handleLogout}>{renderScreen()}</Shell>;
+}

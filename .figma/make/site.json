@@ -1,0 +1,11 @@
+{
+  "title": "Campus Compass",
+  "description": "This web application offers a sleek, user-friendly interface tailored for efficient project management, enhancing productivity for teams and individuals.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

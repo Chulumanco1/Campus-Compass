@@ -1,0 +1,220 @@
+Project USPMS {
+  database_type: 'PostgreSQL'
+  Note: 'University Smart Parking Management System database model'
+}
+
+Table users {
+  user_id text [pk]
+  user_name text
+  user_surname text
+  user_email text [unique]
+  phone_number text
+  password_hash text
+  role text
+  status text
+  created_at timestamptz
+}
+Table students {
+  user_id text [pk, ref: > users.user_id]
+  student_number text [unique]
+  faculty_department text
+}
+Table staff {
+  user_id text [pk, ref: > users.user_id]
+  staff_number text [unique]
+  faculty_department text
+}
+Table visitors {
+  user_id text [pk, ref: > users.user_id]
+  visitor_id text [unique]
+  registration_status text
+}
+Table administrators {
+  user_id text [pk, ref: > users.user_id]
+  admin_id text [unique]
+}
+Table campus_security {
+  user_id text [pk, ref: > users.user_id]
+  security_id text [unique]
+  assigned_campus text
+  employee_number text [unique]
+}
+Table vehicles {
+  vehicle_id text [pk]
+  owner_id text [not null, ref: > users.user_id]
+  licence_plate text [unique]
+  vehicle_make text
+  vehicle_model text
+  vehicle_colour text
+  vehicle_type text
+  created_at timestamptz
+}
+Table parking_zones {
+  zone_id text [pk]
+  zone_name text
+  location text
+  zone_type text
+  capacity int
+  status text
+}
+Table parking_bays {
+  bay_id text [pk]
+  bay_number text
+  zone_id text [not null, ref: > parking_zones.zone_id]
+  status text
+  location text
+  bay_type text
+}
+Table parking_restrictions {
+  restriction_id text [pk]
+  zone_id text [not null, ref: > parking_zones.zone_id]
+  restriction_type text
+  description text
+  start_time timestamptz
+  end_time timestamptz
+  access_level text
+  required_permit_type text
+  status text
+}
+Table permit_types {
+  permit_type_id text [pk]
+  type_name text [unique]
+  description text
+  priority int
+  access_level text
+}
+Table permit_applications {
+  application_id text [pk]
+  user_id text [not null, ref: > users.user_id]
+  vehicle_id text [not null, ref: > vehicles.vehicle_id]
+  permit_type_id text [not null, ref: > permit_types.permit_type_id]
+  zone_id text [ref: > parking_zones.zone_id]
+  application_date timestamptz
+  submission_date timestamptz
+  status text
+  decision_date timestamptz
+  rejection_reason text
+  appeal_status text
+}
+Table supporting_documents {
+  document_id text [pk]
+  application_id text [not null, ref: > permit_applications.application_id]
+  file_name text
+  document_type text
+  upload_date timestamptz
+  file_path text
+}
+Table parking_permits {
+  permit_id text [pk]
+  permit_number text [unique]
+  application_id text [unique, ref: > permit_applications.application_id]
+  user_id text [not null, ref: > users.user_id]
+  vehicle_id text [not null, ref: > vehicles.vehicle_id]
+  permit_type_id text [not null, ref: > permit_types.permit_type_id]
+  zone_id text [not null, ref: > parking_zones.zone_id]
+  issue_date timestamptz
+  start_date timestamptz
+  expiry_date timestamptz
+  status text
+  qr_code text [unique]
+}
+Table visitor_registrations {
+  registration_id text [pk]
+  visitor_id text [not null, ref: > users.user_id]
+  full_name text
+  id_number text
+  contact_number text
+  visit_date timestamptz
+  vehicle_registration text
+  vehicle_id text [ref: > vehicles.vehicle_id]
+  purpose_of_visit text
+  status text
+}
+Table visitor_reservations {
+  reservation_id text [pk]
+  registration_id text [not null, ref: > visitor_registrations.registration_id]
+  visitor_id text [not null, ref: > users.user_id]
+  vehicle_id text [not null, ref: > vehicles.vehicle_id]
+  bay_id text [not null, ref: > parking_bays.bay_id]
+  reference_number text [unique]
+  reservation_date timestamptz
+  arrival_time timestamptz
+  departure_time timestamptz
+  status text
+}
+Table temporary_permits {
+  temporary_permit_id text [pk]
+  reservation_id text [unique, ref: > visitor_reservations.reservation_id]
+  reference_number text [unique]
+  issue_date timestamptz
+  valid_from timestamptz
+  valid_until timestamptz
+  status text
+  qr_code text [unique]
+}
+Table parking_violations {
+  violation_id text [pk]
+  vehicle_id text [not null, ref: > vehicles.vehicle_id]
+  permit_id text [ref: > parking_permits.permit_id]
+  bay_id text [ref: > parking_bays.bay_id]
+  recorded_by text [not null, ref: > users.user_id]
+  violation_type text
+  date_time timestamptz
+  location text
+  description text
+  status text
+}
+Table evidence {
+  evidence_id text [pk]
+  violation_id text [not null, ref: > parking_violations.violation_id]
+  evidence_type text
+  file_path text
+  description text
+  captured_at timestamptz
+}
+Table fines {
+  fine_id text [pk]
+  fine_reference text [unique]
+  violation_id text [unique, ref: > parking_violations.violation_id]
+  user_id text [ref: > users.user_id]
+  fine_type text
+  amount numeric(10,2)
+  issue_date timestamptz
+  due_date date
+  status text
+}
+Table payments {
+  payment_id text [pk]
+  fine_id text [not null, ref: > fines.fine_id]
+  amount numeric(10,2)
+  payment_date timestamptz
+  payment_method text
+  payment_reference text [unique]
+  status text
+}
+Table notifications {
+  notification_id text [pk]
+  recipient_id text [not null, ref: > users.user_id]
+  delivery_method text
+  notification_title text
+  message text
+  notification_type text
+  created_at timestamptz
+  sent_at timestamptz
+  status text
+  is_read boolean
+}
+Table system_configuration {
+  configuration_id text [pk]
+  setting_name text [unique]
+  setting_value text
+  last_updated timestamptz
+  updated_by text [ref: > users.user_id]
+}
+Table activity_logs {
+  log_id text [pk]
+  user_id text [ref: > users.user_id]
+  action text
+  timestamp timestamptz
+  description text
+}
