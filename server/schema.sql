@@ -179,6 +179,18 @@ CREATE TABLE IF NOT EXISTS permit_applications (
     appeal_status TEXT
 );
 
+CREATE TABLE IF NOT EXISTS permit_appeals (
+    appeal_id TEXT PRIMARY KEY,
+    application_id TEXT NOT NULL UNIQUE REFERENCES permit_applications(application_id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    appeal_reason TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','APPROVED','REJECTED')),
+    submitted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    decision_at TIMESTAMPTZ,
+    reviewed_by TEXT REFERENCES users(user_id) ON DELETE SET NULL,
+    decision_note TEXT
+);
+
 CREATE TABLE IF NOT EXISTS supporting_documents (
     document_id TEXT PRIMARY KEY,
     application_id TEXT NOT NULL REFERENCES permit_applications(application_id) ON DELETE CASCADE,
@@ -340,6 +352,8 @@ CREATE TABLE IF NOT EXISTS activity_logs (
 CREATE INDEX IF NOT EXISTS idx_vehicles_owner ON vehicles(owner_id);
 CREATE INDEX IF NOT EXISTS idx_applications_user ON permit_applications(user_id);
 CREATE INDEX IF NOT EXISTS idx_applications_status ON permit_applications(status);
+CREATE INDEX IF NOT EXISTS idx_permit_appeals_user ON permit_appeals(user_id,submitted_at DESC);
+CREATE INDEX IF NOT EXISTS idx_permit_appeals_status ON permit_appeals(status,submitted_at DESC);
 CREATE INDEX IF NOT EXISTS idx_permits_user ON parking_permits(user_id);
 CREATE INDEX IF NOT EXISTS idx_reservations_visitor ON visitor_reservations(visitor_id);
 CREATE INDEX IF NOT EXISTS idx_violations_vehicle ON parking_violations(vehicle_id);

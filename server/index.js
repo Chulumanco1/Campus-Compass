@@ -427,9 +427,16 @@ app.get("/api/parking/zones/:zoneId/bays", auth, async (req,res) => {
       COUNT(*) FILTER(WHERE slot_source='SYSTEM' AND EXISTS(SELECT 1 FROM guest_parking_reservations r WHERE r.bay_id=parking_bays.bay_id AND r.status IN ('CHECKED_IN','OVERDUE')))::int AS reservation_occupied,
       COUNT(*) FILTER(WHERE slot_source='SYSTEM' AND EXISTS(SELECT 1 FROM guest_parking_reservations r WHERE r.bay_id=parking_bays.bay_id AND r.status='CONFIRMED' AND NOW() BETWEEN r.arrival_at AND r.departure_at))::int AS reservation_reserved
     FROM parking_bays WHERE zone_id=$1`,[req.params.zoneId]);
-  const result=await pool.query(`SELECT * FROM parking_bays WHERE zone_id=$1
-      AND ($2='ALL' OR slot_source=$2) AND ($3='' OR bay_number ILIKE '%'||$3||'%' OR COALESCE(location,'') ILIKE '%'||$3||'%')
-    ORDER BY bay_number LIMIT $4 OFFSET $5`,[req.params.zoneId,source,search,limit,offset]);
+  const result=await pool.query(`SELECT b.*,
+      CASE
+        WHEN b.slot_source='SYSTEM' AND EXISTS(SELECT 1 FROM guest_parking_reservations r WHERE r.bay_id=b.bay_id AND r.status IN ('CHECKED_IN','OVERDUE')) THEN 'OCCUPIED'
+        WHEN b.slot_source='SYSTEM' AND EXISTS(SELECT 1 FROM guest_parking_reservations r WHERE r.bay_id=b.bay_id AND r.status='CONFIRMED' AND NOW() BETWEEN r.arrival_at AND r.departure_at) THEN 'RESERVED'
+        WHEN b.slot_source='SYSTEM' THEN 'AVAILABLE'
+        ELSE b.status
+      END AS effective_status
+    FROM parking_bays b WHERE b.zone_id=$1
+      AND ($2='ALL' OR b.slot_source=$2) AND ($3='' OR b.bay_number ILIKE '%'||$3||'%' OR COALESCE(b.location,'') ILIKE '%'||$3||'%')
+    ORDER BY b.bay_number LIMIT $4 OFFSET $5`,[req.params.zoneId,source,search,limit,offset]);
   const total=await pool.query(`SELECT COUNT(*)::int AS total FROM parking_bays WHERE zone_id=$1
       AND ($2='ALL' OR slot_source=$2) AND ($3='' OR bay_number ILIKE '%'||$3||'%' OR COALESCE(location,'') ILIKE '%'||$3||'%')`,[req.params.zoneId,source,search]);
   res.json({bays:result.rows,total:Number(total.rows[0].total),limit,offset,...counts.rows[0]});
@@ -482,6 +489,42 @@ app.get("/api/permit-applications/my", auth, async (req,res) => {
     WHERE a.user_id=$1 ORDER BY a.application_date DESC
   `,[req.auth.userId]);
   res.json(result.rows);
+});
+
+app.get("/api/permit-appeals/my", auth, allow("student","staff"), async (req,res) => {
+  const result = await pool.query(`
+    SELECT pa.*, a.status AS application_status, a.rejection_reason, pt.type_name,
+      v.licence_plate, v.vehicle_make, v.vehicle_model
+    FROM permit_appeals pa
+    JOIN permit_applications a ON a.application_id=pa.application_id
+    JOIN permit_types pt ON pt.permit_type_id=a.permit_type_id
+    JOIN vehicles v ON v.vehicle_id=a.vehicle_id
+    WHERE pa.user_id=$1 ORDER BY pa.submitted_at DESC
+  `,[req.auth.userId]);
+  res.json(result.rows);
+});
+
+app.post("/api/permit-applications/:id/appeal", auth, allow("student","staff"), async (req,res) => {
+  const reason=String(req.body?.reason||"").trim();
+  if(reason.length<20)return res.status(400).json({message:"Explain why the decision should be reviewed (at least 20 characters)."});
+  if(reason.length>3000)return res.status(400).json({message:"Appeal explanations must be 3,000 characters or fewer."});
+  const client=await pool.connect();
+  try{
+    await client.query("BEGIN");
+    const application=await client.query(`SELECT application_id,user_id,status FROM permit_applications WHERE application_id=$1 FOR UPDATE`,[req.params.id]);
+    if(!application.rowCount||application.rows[0].user_id!==req.auth.userId){await client.query("ROLLBACK");return res.status(404).json({message:"Rejected application not found."});}
+    if(application.rows[0].status!=="REJECTED"){await client.query("ROLLBACK");return res.status(409).json({message:"Only rejected permit applications can be appealed."});}
+    const existing=await client.query(`SELECT appeal_id,status FROM permit_appeals WHERE application_id=$1`,[req.params.id]);
+    if(existing.rowCount){await client.query("ROLLBACK");return res.status(409).json({message:"An appeal has already been submitted for this application."});}
+    const appealId=id("APL");
+    await client.query(`INSERT INTO permit_appeals(appeal_id,application_id,user_id,appeal_reason) VALUES($1,$2,$3,$4)`,[appealId,req.params.id,req.auth.userId,reason]);
+    await client.query(`UPDATE permit_applications SET appeal_status='PENDING' WHERE application_id=$1`,[req.params.id]);
+    await client.query(`INSERT INTO notifications(notification_id,recipient_id,notification_title,message,notification_type,status) VALUES($1,$2,'Permit appeal submitted',$3,'APPEAL','SENT')`,[id("NOTIF"),req.auth.userId,`Your appeal for application ${req.params.id} has been submitted for review.`]);
+    await client.query("COMMIT");
+    await logActivity(req.auth.userId,"SUBMIT_PERMIT_APPEAL",`Submitted appeal ${appealId} for ${req.params.id}`);
+    res.status(201).json({appealId,applicationId:req.params.id,status:"PENDING"});
+  }catch(e){await client.query("ROLLBACK");console.error("Permit appeal submission failed",e);res.status(500).json({message:"Could not submit your appeal."});}
+  finally{client.release();}
 });
 
 app.post("/api/permit-applications", auth, allow("student","staff"), async (req,res) => {
@@ -699,6 +742,55 @@ app.patch("/api/admin/applications/:id/reject", auth, allow("admin"), async (req
   await pool.query(`INSERT INTO notifications(notification_id,recipient_id,notification_title,message,notification_type,status) VALUES($1,$2,'Permit Application Rejected',$3,'PERMIT','SENT')`, [id("NOTIF"),result.rows[0].user_id,`Your application ${req.params.id} was rejected. Reason: ${reason}`]);
   await logActivity(req.auth.userId,"REJECT_APPLICATION",`Rejected ${req.params.id}`);
   res.json({ message:"Application rejected.", status:"REJECTED" });
+});
+
+app.get("/api/admin/permit-appeals", auth, allow("admin"), async (_req,res) => {
+  const result=await pool.query(`
+    SELECT pa.*,a.status AS application_status,a.rejection_reason,
+      u.user_name,u.user_surname,u.user_email,pt.type_name,z.zone_name,
+      v.licence_plate,v.vehicle_make,v.vehicle_model
+    FROM permit_appeals pa
+    JOIN permit_applications a ON a.application_id=pa.application_id
+    JOIN users u ON u.user_id=pa.user_id
+    JOIN permit_types pt ON pt.permit_type_id=a.permit_type_id
+    LEFT JOIN parking_zones z ON z.zone_id=a.zone_id
+    JOIN vehicles v ON v.vehicle_id=a.vehicle_id
+    ORDER BY CASE WHEN pa.status='PENDING' THEN 0 ELSE 1 END,pa.submitted_at DESC
+  `);
+  res.json(result.rows);
+});
+
+app.patch("/api/admin/permit-appeals/:id/decision", auth, allow("admin"), async (req,res) => {
+  const decision=String(req.body?.decision||"").toUpperCase();
+  const note=String(req.body?.note||"").trim();
+  if(!["APPROVED","REJECTED"].includes(decision))return res.status(400).json({message:"Choose whether to approve or reject this appeal."});
+  if(decision==="REJECTED"&&!note)return res.status(400).json({message:"Provide a reason when rejecting an appeal."});
+  if(note.length>2000)return res.status(400).json({message:"Decision notes must be 2,000 characters or fewer."});
+  const client=await pool.connect();
+  try{
+    await client.query("BEGIN");
+    const found=await client.query(`SELECT pa.*,a.status AS application_status,a.permit_type_id,a.vehicle_id,a.zone_id,a.user_id AS applicant_id FROM permit_appeals pa JOIN permit_applications a ON a.application_id=pa.application_id WHERE pa.appeal_id=$1 FOR UPDATE OF pa,a`,[req.params.id]);
+    if(!found.rowCount){await client.query("ROLLBACK");return res.status(404).json({message:"Appeal not found."});}
+    const appeal=found.rows[0];
+    if(appeal.status!=="PENDING"){await client.query("ROLLBACK");return res.status(409).json({message:"This appeal has already been decided."});}
+    await client.query(`UPDATE permit_appeals SET status=$2,decision_at=NOW(),reviewed_by=$3,decision_note=$4 WHERE appeal_id=$1`,[req.params.id,decision,req.auth.userId,note||null]);
+    if(decision==="APPROVED"){
+      await client.query(`UPDATE permit_applications SET status='APPROVED',decision_date=NOW(),rejection_reason=NULL,appeal_status='APPROVED' WHERE application_id=$1`,[appeal.application_id]);
+      const existing=await client.query(`SELECT permit_id FROM parking_permits WHERE application_id=$1`,[appeal.application_id]);
+      if(!existing.rowCount){
+        await client.query(`UPDATE parking_permits SET status='REVOKED' WHERE user_id=$1 AND status='ACTIVE'`,[appeal.applicant_id]);
+        const permitId=id("PRM");
+        await client.query(`INSERT INTO parking_permits(permit_id,permit_number,application_id,user_id,vehicle_id,permit_type_id,zone_id,start_date,expiry_date,status,qr_code) VALUES($1,$2,$3,$4,$5,$6,$7,CURRENT_DATE,CURRENT_DATE + INTERVAL '1 year','ACTIVE',$8)`,[permitId,permitId,appeal.application_id,appeal.applicant_id,appeal.vehicle_id,appeal.permit_type_id,appeal.zone_id,qr("PRM")]);
+      }
+    }else{
+      await client.query(`UPDATE permit_applications SET appeal_status='REJECTED' WHERE application_id=$1`,[appeal.application_id]);
+    }
+    await client.query(`INSERT INTO notifications(notification_id,recipient_id,notification_title,message,notification_type,status) VALUES($1,$2,$3,$4,'APPEAL','SENT')`,[id("NOTIF"),appeal.applicant_id,decision==="APPROVED"?"Permit appeal approved":"Permit appeal declined",decision==="APPROVED"?`Your appeal for application ${appeal.application_id} was approved. An active permit has been issued.`:`Your appeal for application ${appeal.application_id} was declined. ${note}`]);
+    await client.query("COMMIT");
+    await logActivity(req.auth.userId,"DECIDE_PERMIT_APPEAL",`${decision} appeal ${req.params.id}`);
+    res.json({appealId:req.params.id,status:decision});
+  }catch(e){await client.query("ROLLBACK");console.error("Permit appeal decision failed",e);res.status(500).json({message:"Could not save the appeal decision."});}
+  finally{client.release();}
 });
 
 app.get("/api/visitor/registration", auth, allow("visitor"), async (req,res) => {

@@ -168,6 +168,28 @@ export async function getMyApplications() {
   return request<any[]>("/permit-applications/my");
 }
 
+export async function getMyPermitAppeals() {
+  return request<any[]>("/permit-appeals/my");
+}
+
+export async function submitPermitAppeal(applicationId: string, reason: string) {
+  return request<any>(`/permit-applications/${encodeURIComponent(applicationId)}/appeal`, {
+    method: "POST",
+    body: JSON.stringify({ reason }),
+  });
+}
+
+export async function getAdminPermitAppeals() {
+  return request<any[]>("/admin/permit-appeals");
+}
+
+export async function decidePermitAppeal(appealId: string, decision: "APPROVED" | "REJECTED", note: string) {
+  return request<any>(`/admin/permit-appeals/${encodeURIComponent(appealId)}/decision`, {
+    method: "PATCH",
+    body: JSON.stringify({ decision, note }),
+  });
+}
+
 export async function submitPermitApplication(payload: Record<string, unknown>) {
   return request<{ applicationId: string; status: string }>("/permit-applications", {
     method: "POST",
